@@ -1,0 +1,46 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Go binaries
+/bin/
+/dist/
+/build/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Go test & coverage
+*.test
+coverage.out
+coverage.html
+
+# IDE & editors
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temporary files
+tmp/
+temp/
+
+# Certificates & keys
+*.pem
+*.key
+*.crt
+
+# Vendor
+/vendor/
+
+# Docker overrides
+docker-compose.override.yml
