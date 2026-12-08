@@ -7,7 +7,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-func load() (*Config, error) {
+func Load() (*Config, error) {
 	// Load .env for local development
 	// Existing system environment variables take precedence.
 	_ = godotenv.Load()
@@ -19,11 +19,12 @@ func load() (*Config, error) {
 			Env:  getEnv("APP_ENV", "development"),
 		},
 		DB: DatabaseConfig{
-			Host:    getEnv("DB_HOST", "localhost"),
-			Port:    getEnv("DB_PORT", "5432"),
-			User:    getEnv("DB_USER", "postgres"),
-			Name:    getEnv("DB_NAME", "jnt_ops"),
-			SSLMode: getEnv("DB_SSL_MODE", "disable"),
+			Host:     getEnv("DB_HOST", "localhost"),
+			Port:     getEnv("DB_PORT", "5432"),
+			User:     getEnv("DB_USER", "postgres"),
+			Password: getEnv("DB_PASSWORD", "umardev"),
+			Name:     getEnv("DB_NAME", "jnt_ops"),
+			SSLMode:  getEnv("DB_SSL_MODE", "disable"),
 		},
 	}
 

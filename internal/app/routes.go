@@ -8,4 +8,10 @@ func (a *App) RegisterRoutes() {
 			"status": "ok",
 		})
 	})
+
+	api := a.Server.Group("/api")
+
+	for _, module := range a.modules {
+		module.RegisterRoutes(api)
+	}
 }

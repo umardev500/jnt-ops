@@ -1,7 +1,30 @@
+//go:build wireinject
+// +build wireinject
+
 package main
 
-import "github.com/umardev500/jnt-ops/internal/app"
+import (
+	"github.com/google/wire"
+	"github.com/umardev500/jnt-ops/internal/app"
+	"github.com/umardev500/jnt-ops/internal/config"
+	"github.com/umardev500/jnt-ops/internal/module/user"
+	"github.com/umardev500/jnt-ops/internal/platform/database"
+)
+
+var appSet = wire.NewSet(
+	config.Load,
+	database.NewClient,
+	app.New,
+)
 
 func InitializeApp() (*app.App, error) {
+	wire.Build(
+		appSet,
+
+		user.ProviderSet,
+
+		provideModules,
+	)
+
 	return nil, nil
 }

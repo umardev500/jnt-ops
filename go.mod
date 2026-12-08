@@ -5,8 +5,10 @@ go 1.27.4
 require (
 	entgo.io/ent v0.14.6
 	github.com/gofiber/fiber/v3 v3.7.0
+	github.com/google/wire v0.7.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
+	github.com/rs/zerolog v1.35.1
 )
 
 require (
@@ -39,7 +41,7 @@ require (
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

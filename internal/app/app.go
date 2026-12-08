@@ -7,23 +7,26 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/config"
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/module"
 )
 
 type App struct {
-	Config *config.Config
-	DB     *ent.Client
-	Server *fiber.App
+	Config  *config.Config
+	DB      *ent.Client
+	Server  *fiber.App
+	modules []module.Module
 }
 
-func New(cfg *config.Config, db *ent.Client) (*App, error) {
+func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, error) {
 	server := fiber.New(fiber.Config{
 		AppName: cfg.App.Name,
 	})
 
 	app := &App{
-		Config: cfg,
-		DB:     db,
-		Server: server,
+		Config:  cfg,
+		DB:      db,
+		Server:  server,
+		modules: modules,
 	}
 
 	app.RegisterRoutes()
@@ -41,7 +44,7 @@ func New(cfg *config.Config, db *ent.Client) (*App, error) {
 }
 
 func (a *App) Start() error {
-	addr := fmt.Sprintf(":%d", a.Config.App.Port)
+	addr := fmt.Sprintf(":%s", a.Config.App.Port)
 
 	return a.Server.Listen(addr)
 }

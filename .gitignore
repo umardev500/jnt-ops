@@ -49,3 +49,6 @@ docker-compose.override.yml
 internal/ent/*
 !internal/ent/generate.go
 !internal/ent/schema/
+
+# Generated files
+**/wire_gen.go
