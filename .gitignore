@@ -44,3 +44,8 @@ temp/
 
 # Docker overrides
 docker-compose.override.yml
+
+# Ent (ignore everything inside internal/ent except generate.go and schema/)
+internal/ent/*
+!internal/ent/generate.go
+!internal/ent/schema/
