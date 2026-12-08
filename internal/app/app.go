@@ -10,6 +10,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/config"
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/module"
+	"github.com/umardev500/jnt-ops/internal/seed"
 )
 
 type App struct {
@@ -43,6 +44,10 @@ func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, er
 		if err := db.Schema.Create(ctx); err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("create database schema: %w", err)
+		}
+		if err := seed.SeedRBAC(ctx, db); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("seed RBAC data: %w", err)
 		}
 	}
 
