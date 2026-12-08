@@ -52,3 +52,4 @@ internal/ent/*
 
 # Generated files
 **/wire_gen.go
+!cmd/api/wire_gen.go

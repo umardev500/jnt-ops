@@ -1,8 +1,12 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
+	"net"
+	"net/url"
+	"time"
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
@@ -12,22 +16,25 @@ import (
 )
 
 func NewClient(cfg *config.Config) (*ent.Client, error) {
-	dsn := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
-		cfg.DB.Host,
-		cfg.DB.Port,
-		cfg.DB.User,
-		cfg.DB.Password,
-		cfg.DB.Name,
-		cfg.DB.SSLMode,
-	)
+	dsn := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(cfg.DB.User, cfg.DB.Password),
+		Host:   net.JoinHostPort(cfg.DB.Host, cfg.DB.Port),
+		Path:   cfg.DB.Name,
+	}
+	query := dsn.Query()
+	query.Set("sslmode", cfg.DB.SSLMode)
+	dsn.RawQuery = query.Encode()
 
-	db, err := sql.Open("pgx", dsn)
+	db, err := sql.Open("pgx", dsn.String())
 	if err != nil {
 		return nil, err
 	}
 
-	if err := db.Ping(); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
 

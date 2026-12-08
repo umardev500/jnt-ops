@@ -12,9 +12,15 @@ func init() {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal().Err(err).Msg("Application stopped with an error")
+	}
+}
+
+func run() error {
 	application, err := InitializeApp()
 	if err != nil {
-		log.Fatal().Err(err).Msg("Failed to initialize application")
+		return err
 	}
 
 	defer func() {
@@ -26,7 +32,7 @@ func main() {
 	log.Info().Msg("Starting application...")
 
 	if err := application.Start(); err != nil {
-		log.Fatal().Err(err).Msg("Failed to start application")
+		return err
 	}
-
+	return nil
 }

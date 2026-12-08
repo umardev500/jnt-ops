@@ -13,5 +13,16 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) RegisterRoutes(router fiber.Router) {
-	// TODO: Implement route registration
+	router.Get("/hello", h.Hello)
+}
+
+func (h *Handler) Hello(c fiber.Ctx) error {
+	message, err := h.service.Hello(c.Context())
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(fiber.Map{
+		"message": message,
+	})
 }

@@ -1,0 +1,9 @@
+@baseUrl = http://localhost:3001
+
+### Health check
+GET {{baseUrl}}/health
+Accept: application/json
+
+### Hello endpoint
+GET {{baseUrl}}/api/hello
+Accept: application/json

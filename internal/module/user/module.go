@@ -6,17 +6,17 @@ import (
 )
 
 type Module struct {
-	Handler *Handler
+	handler *Handler
 }
 
 func NewModule(h *Handler) *Module {
 	return &Module{
-		Handler: h,
+		handler: h,
 	}
 }
 
 func (m *Module) RegisterRoutes(router fiber.Router) {
-	// Register user routes here
+	m.handler.RegisterRoutes(router)
 }
 
 var _ module.Module = (*Module)(nil)

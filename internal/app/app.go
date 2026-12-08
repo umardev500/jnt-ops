@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"net"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/config"
@@ -16,6 +18,8 @@ type App struct {
 	Server  *fiber.App
 	modules []module.Module
 }
+
+const schemaCreationTimeout = 30 * time.Second
 
 func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, error) {
 	server := fiber.New(fiber.Config{
@@ -34,7 +38,9 @@ func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, er
 	// Auto-create/update tables from Ent schema.
 	// Use this for local development; production should use managed migrations.
 	if cfg.App.Env == "development" {
-		if err := db.Schema.Create(context.Background()); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), schemaCreationTimeout)
+		defer cancel()
+		if err := db.Schema.Create(ctx); err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("create database schema: %w", err)
 		}
@@ -44,7 +50,7 @@ func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, er
 }
 
 func (a *App) Start() error {
-	addr := fmt.Sprintf(":%s", a.Config.App.Port)
+	addr := net.JoinHostPort("", a.Config.App.Port)
 
 	return a.Server.Listen(addr)
 }

@@ -1,13 +1,8 @@
 package user
 
-import "github.com/umardev500/jnt-ops/internal/ent"
+import "context"
 
-type Repository struct {
-	client *ent.Client
-}
-
-func NewRepository(client *ent.Client) *Repository {
-	return &Repository{
-		client: client,
-	}
+// Repository defines the data operations used by the user service.
+type Repository interface {
+	Hello(context.Context) (string, error)
 }
