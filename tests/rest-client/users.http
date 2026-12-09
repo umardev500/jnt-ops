@@ -1,5 +1,6 @@
 @baseUrl = http://localhost:3001
 @seedUserId = 1
+@pageSize = 20
 
 ### Log in as the seeded development user
 # @name login
@@ -15,7 +16,7 @@ Content-Type: application/json
 @accessToken = {{login.response.body.$.access_token}}
 
 ### List users
-GET {{baseUrl}}/api/users
+GET {{baseUrl}}/api/users?limit={{pageSize}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

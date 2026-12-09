@@ -20,6 +20,13 @@ Authentication endpoint:
 
 - `POST /api/auth/login` with `{"username":"developer","password":"dev-password-change-me"}` returns a bearer access token. Login uses the unique username; user email remains a separate contact field.
 
+Pagination:
+
+- Collection endpoints accept `limit` and `cursor` query parameters. The default limit is 20 and the maximum is 100.
+- Responses use `{"items":[...],"pagination":{"limit":20,"next_cursor":"...","has_more":true}}`.
+- Results are newest-first. When `has_more` is true, pass `next_cursor` unchanged as the next request's `cursor`; continue until `has_more` is false.
+- This contract is shared from `internal/platform/pagination` and should be used by new collection endpoints.
+
 Scanner endpoints:
 
 - `GET /api/scanners` and `GET /api/scanners/:id` show scanner details, current user, and last user.

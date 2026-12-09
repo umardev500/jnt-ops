@@ -2,6 +2,7 @@
 @featureId = 1
 @adminRoleId = 1
 @userId = 2
+@pageSize = 20
 
 ### Log in as the seeded development user
 # @name login
@@ -17,7 +18,7 @@ Content-Type: application/json
 @accessToken = {{login.response.body.$.access_token}}
 
 ### List features and permissions
-GET {{baseUrl}}/api/rbac/features
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -31,7 +32,7 @@ Authorization: Bearer {{accessToken}}
 }
 
 ### List roles and permissions
-GET {{baseUrl}}/api/rbac/roles
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

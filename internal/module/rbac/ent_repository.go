@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"entgo.io/ent/dialect/sql"
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/ent/feature"
 	"github.com/umardev500/jnt-ops/internal/ent/permission"
 	"github.com/umardev500/jnt-ops/internal/ent/role"
 	"github.com/umardev500/jnt-ops/internal/ent/user"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 type entRepository struct {
@@ -19,12 +21,20 @@ func NewRepository(client *ent.Client) Repository {
 	return &entRepository{client: client}
 }
 
-func (r *entRepository) ListFeatures(ctx context.Context) ([]*ent.Feature, error) {
-	return r.client.Feature.Query().WithPermissions().All(ctx)
+func (r *entRepository) ListFeatures(ctx context.Context, page pagination.Params) ([]*ent.Feature, error) {
+	query := r.client.Feature.Query().WithPermissions()
+	if page.BeforeID > 0 {
+		query.Where(feature.IDLT(page.BeforeID))
+	}
+	return query.Order(feature.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
 }
 
-func (r *entRepository) ListRoles(ctx context.Context) ([]*ent.Role, error) {
-	return r.client.Role.Query().WithPermissions().All(ctx)
+func (r *entRepository) ListRoles(ctx context.Context, page pagination.Params) ([]*ent.Role, error) {
+	query := r.client.Role.Query().WithPermissions()
+	if page.BeforeID > 0 {
+		query.Where(role.IDLT(page.BeforeID))
+	}
+	return query.Order(role.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
 }
 
 func (r *entRepository) GetRole(ctx context.Context, id int) (*ent.Role, error) {

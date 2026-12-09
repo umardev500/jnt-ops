@@ -8,6 +8,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 type Handler struct {
@@ -36,7 +37,11 @@ func (h *Handler) Hello(c fiber.Ctx) error {
 }
 
 func (h *Handler) List(c fiber.Ctx) error {
-	users, err := h.service.List(c.Context())
+	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	users, err := h.service.List(c.Context(), page)
 	if err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, "failed to list users")
 	}

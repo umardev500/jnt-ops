@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 var (
@@ -23,30 +24,30 @@ func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
 }
 
-func (s *Service) ListFeatures(ctx context.Context) ([]Feature, error) {
-	features, err := s.repository.ListFeatures(ctx)
+func (s *Service) ListFeatures(ctx context.Context, page pagination.Params) (pagination.Page[Feature], error) {
+	features, err := s.repository.ListFeatures(ctx, page)
 	if err != nil {
-		return nil, fmt.Errorf("list RBAC features: %w", err)
+		return pagination.Page[Feature]{}, fmt.Errorf("list RBAC features: %w", err)
 	}
 
 	result := make([]Feature, 0, len(features))
 	for _, entity := range features {
 		result = append(result, toFeature(entity))
 	}
-	return result, nil
+	return pagination.Build(result, page.Limit, func(feature Feature) int { return feature.ID }), nil
 }
 
-func (s *Service) ListRoles(ctx context.Context) ([]Role, error) {
-	entities, err := s.repository.ListRoles(ctx)
+func (s *Service) ListRoles(ctx context.Context, page pagination.Params) (pagination.Page[Role], error) {
+	entities, err := s.repository.ListRoles(ctx, page)
 	if err != nil {
-		return nil, fmt.Errorf("list RBAC roles: %w", err)
+		return pagination.Page[Role]{}, fmt.Errorf("list RBAC roles: %w", err)
 	}
 
 	result := make([]Role, 0, len(entities))
 	for _, entity := range entities {
 		result = append(result, toRole(entity))
 	}
-	return result, nil
+	return pagination.Build(result, page.Limit, func(role Role) int { return role.ID }), nil
 }
 
 func (s *Service) GetRole(ctx context.Context, id int) (Role, error) {

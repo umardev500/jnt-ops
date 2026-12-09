@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 
+	"entgo.io/ent/dialect/sql"
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/ent/user"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 type repositoryImpl struct {
@@ -23,8 +25,12 @@ func (r *repositoryImpl) Hello(ctx context.Context) (string, error) {
 	return "Hello, world!", nil
 }
 
-func (r *repositoryImpl) List(ctx context.Context) ([]*ent.User, error) {
-	return r.client.User.Query().WithRoles().All(ctx)
+func (r *repositoryImpl) List(ctx context.Context, page pagination.Params) ([]*ent.User, error) {
+	query := r.client.User.Query().WithRoles()
+	if page.BeforeID > 0 {
+		query.Where(user.IDLT(page.BeforeID))
+	}
+	return query.Order(user.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
 }
 
 func (r *repositoryImpl) Get(ctx context.Context, id int) (*ent.User, error) {

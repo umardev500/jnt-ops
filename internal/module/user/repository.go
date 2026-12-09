@@ -4,12 +4,13 @@ import (
 	"context"
 
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 // Repository defines the data operations used by the user service.
 type Repository interface {
 	Hello(context.Context) (string, error)
-	List(context.Context) ([]*ent.User, error)
+	List(context.Context, pagination.Params) ([]*ent.User, error)
 	Get(context.Context, int) (*ent.User, error)
 	Create(context.Context, string, string, string, int, string) (*ent.User, error)
 	Update(context.Context, int, string, string, string, int, *string) (*ent.User, error)

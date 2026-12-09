@@ -10,6 +10,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/ent/scanner"
 	"github.com/umardev500/jnt-ops/internal/ent/scannertransaction"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 var (
@@ -27,13 +28,15 @@ func NewRepository(client *ent.Client) Repository {
 	return &entRepository{client: client}
 }
 
-func (r *entRepository) List(ctx context.Context) ([]*ent.Scanner, error) {
-	return r.client.Scanner.Query().
+func (r *entRepository) List(ctx context.Context, page pagination.Params) ([]*ent.Scanner, error) {
+	query := r.client.Scanner.Query().
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
 			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
-		}).
-		Order(scanner.ByAssetTag()).
-		All(ctx)
+		})
+	if page.BeforeID > 0 {
+		query.Where(scanner.IDLT(page.BeforeID))
+	}
+	return query.Order(scanner.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
 }
 
 func (r *entRepository) Get(ctx context.Context, id int) (*ent.Scanner, error) {
@@ -124,15 +127,19 @@ func (r *entRepository) Delete(ctx context.Context, id int) error {
 	return nil
 }
 
-func (r *entRepository) History(ctx context.Context, id int) ([]*ent.ScannerTransaction, error) {
+func (r *entRepository) History(ctx context.Context, id int, page pagination.Params) ([]*ent.ScannerTransaction, error) {
 	if _, err := r.client.Scanner.Query().Where(scanner.ID(id)).Only(ctx); err != nil {
 		return nil, fmt.Errorf("find scanner %d: %w", id, err)
 	}
-	return r.client.ScannerTransaction.Query().
-		Where(scannertransaction.HasScannerWith(scanner.ID(id))).
+	query := r.client.ScannerTransaction.Query().Where(scannertransaction.HasScannerWith(scanner.ID(id)))
+	if page.BeforeID > 0 {
+		query.Where(scannertransaction.IDLT(page.BeforeID))
+	}
+	return query.
 		WithUser().
 		WithScanner().
 		Order(scannertransaction.ByID(sql.OrderDesc())).
+		Limit(page.Limit + 1).
 		All(ctx)
 }
 

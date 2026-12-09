@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 var ErrInvalidInput = errors.New("invalid user input")
@@ -26,16 +27,16 @@ func (s *Service) Hello(ctx context.Context) (string, error) {
 	return s.repo.Hello(ctx)
 }
 
-func (s *Service) List(ctx context.Context) ([]User, error) {
-	entities, err := s.repo.List(ctx)
+func (s *Service) List(ctx context.Context, page pagination.Params) (pagination.Page[User], error) {
+	entities, err := s.repo.List(ctx, page)
 	if err != nil {
-		return nil, fmt.Errorf("list users: %w", err)
+		return pagination.Page[User]{}, fmt.Errorf("list users: %w", err)
 	}
 	result := make([]User, 0, len(entities))
 	for _, entity := range entities {
 		result = append(result, toUser(entity))
 	}
-	return result, nil
+	return pagination.Build(result, page.Limit, func(user User) int { return user.ID }), nil
 }
 
 func (s *Service) Get(ctx context.Context, id int) (User, error) {

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 var ErrInvalidInput = errors.New("invalid scanner input")
@@ -19,16 +20,16 @@ func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
 }
 
-func (s *Service) List(ctx context.Context) ([]Scanner, error) {
-	entities, err := s.repository.List(ctx)
+func (s *Service) List(ctx context.Context, page pagination.Params) (pagination.Page[Scanner], error) {
+	entities, err := s.repository.List(ctx, page)
 	if err != nil {
-		return nil, fmt.Errorf("list scanners: %w", err)
+		return pagination.Page[Scanner]{}, fmt.Errorf("list scanners: %w", err)
 	}
 	result := make([]Scanner, 0, len(entities))
 	for _, entity := range entities {
 		result = append(result, toScanner(entity))
 	}
-	return result, nil
+	return pagination.Build(result, page.Limit, func(scanner Scanner) int { return scanner.ID }), nil
 }
 
 func (s *Service) Get(ctx context.Context, id int) (Scanner, error) {
@@ -94,19 +95,19 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 	return nil
 }
 
-func (s *Service) History(ctx context.Context, id int) ([]UsageTransaction, error) {
+func (s *Service) History(ctx context.Context, id int, page pagination.Params) (pagination.Page[UsageTransaction], error) {
 	if id <= 0 {
-		return nil, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
+		return pagination.Page[UsageTransaction]{}, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
 	}
-	entities, err := s.repository.History(ctx, id)
+	entities, err := s.repository.History(ctx, id, page)
 	if err != nil {
-		return nil, fmt.Errorf("get scanner %d history: %w", id, err)
+		return pagination.Page[UsageTransaction]{}, fmt.Errorf("get scanner %d history: %w", id, err)
 	}
 	result := make([]UsageTransaction, 0, len(entities))
 	for _, entity := range entities {
 		result = append(result, toUsageTransaction(entity))
 	}
-	return result, nil
+	return pagination.Build(result, page.Limit, func(transaction UsageTransaction) int { return transaction.ID }), nil
 }
 
 func (s *Service) Checkout(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {

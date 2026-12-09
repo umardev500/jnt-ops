@@ -10,6 +10,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/module"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 type Handler struct {
@@ -34,7 +35,11 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 }
 
 func (h *Handler) List(c fiber.Ctx) error {
-	items, err := h.service.List(c.Context())
+	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	items, err := h.service.List(c.Context(), page)
 	if err != nil {
 		return scannerError(err, "failed to list scanners")
 	}
@@ -113,7 +118,11 @@ func (h *Handler) History(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	items, err := h.service.History(c.Context(), id)
+	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	items, err := h.service.History(c.Context(), id, page)
 	if err != nil {
 		return scannerError(err, "failed to get scanner history")
 	}

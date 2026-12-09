@@ -8,6 +8,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
 type Handler struct {
@@ -33,7 +34,11 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string)
 }
 
 func (h *Handler) ListFeatures(c fiber.Ctx) error {
-	features, err := h.service.ListFeatures(c.Context())
+	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	features, err := h.service.ListFeatures(c.Context(), page)
 	if err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, "failed to list RBAC features")
 	}
@@ -64,7 +69,11 @@ func (h *Handler) SetFeatureEnabled(c fiber.Ctx) error {
 }
 
 func (h *Handler) ListRoles(c fiber.Ctx) error {
-	roles, err := h.service.ListRoles(c.Context())
+	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	roles, err := h.service.ListRoles(c.Context(), page)
 	if err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, "failed to list RBAC roles")
 	}
