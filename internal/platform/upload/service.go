@@ -14,12 +14,27 @@ import (
 )
 
 const (
-	MaxAvatarSize   = 5 << 20
-	DefaultDir      = "uploads"
-	PublicURLPrefix = "/uploads"
+	MaxUploadSize   int64 = 20 << 20
+	MaxAvatarSize   int64 = 5 << 20
+	DefaultDir            = "uploads"
+	PublicURLPrefix       = "/uploads"
 )
 
-var ErrInvalidImage = errors.New("avatar must be a JPEG, PNG, or WebP image up to 5 MB")
+var (
+	ErrInvalidFile  = errors.New("file type is not allowed or file exceeds the configured size limit")
+	ErrInvalidImage = errors.New("avatar must be a JPEG, PNG, or WebP image up to 5 MB")
+)
+
+type Policy struct {
+	MaxSize           int64
+	AllowedMediaTypes []string
+}
+
+type File struct {
+	URL       string `json:"url"`
+	MediaType string `json:"media_type"`
+	Size      int64  `json:"size"`
+}
 
 type Service struct {
 	root string
@@ -29,45 +44,58 @@ func NewService() *Service {
 	return &Service{root: DefaultDir}
 }
 
-func (s *Service) SaveAvatar(ctx context.Context, userID int, source io.Reader) (string, error) {
-	if userID <= 0 {
-		return "", fmt.Errorf("user id must be positive")
+// Upload stores a file under a server-selected category and owner ID. The
+// category is one path segment; callers control accepted types and size.
+func (s *Service) Upload(ctx context.Context, category string, ownerID int, source io.Reader, policy Policy) (File, error) {
+	if !validCategory(category) || ownerID <= 0 || policy.MaxSize <= 0 || policy.MaxSize > MaxUploadSize || len(policy.AllowedMediaTypes) == 0 {
+		return File{}, errors.New("invalid upload policy or owner")
 	}
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return File{}, err
 	}
-	data, err := io.ReadAll(io.LimitReader(source, MaxAvatarSize+1))
+	data, err := io.ReadAll(io.LimitReader(source, policy.MaxSize+1))
 	if err != nil {
-		return "", fmt.Errorf("read avatar: %w", err)
+		return File{}, fmt.Errorf("read uploaded file: %w", err)
 	}
-	if len(data) == 0 || len(data) > MaxAvatarSize {
-		return "", ErrInvalidImage
+	if len(data) == 0 || int64(len(data)) > policy.MaxSize {
+		return File{}, ErrInvalidFile
 	}
-	contentType := http.DetectContentType(data)
-	extension := map[string]string{
-		"image/jpeg": ".jpg",
-		"image/png":  ".png",
-	}[strings.Split(contentType, ";")[0]]
-	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
-		extension = ".webp"
+	mediaType := detectMediaType(data)
+	extension, supported := extensions[mediaType]
+	if !supported || !allowed(mediaType, policy.AllowedMediaTypes) {
+		return File{}, ErrInvalidFile
 	}
-	if extension == "" {
-		return "", ErrInvalidImage
-	}
+
 	var randomName [16]byte
 	if _, err := rand.Read(randomName[:]); err != nil {
-		return "", fmt.Errorf("generate avatar filename: %w", err)
+		return File{}, fmt.Errorf("generate uploaded filename: %w", err)
 	}
-	directory := filepath.Join(s.root, "users", fmt.Sprint(userID))
+	directory := filepath.Join(s.root, category, fmt.Sprint(ownerID))
 	if err := os.MkdirAll(directory, 0755); err != nil {
-		return "", fmt.Errorf("create avatar directory: %w", err)
+		return File{}, fmt.Errorf("create upload directory: %w", err)
 	}
 	filename := hex.EncodeToString(randomName[:]) + extension
-	path := filepath.Join(directory, filename)
-	if err := os.WriteFile(path, data, 0644); err != nil {
-		return "", fmt.Errorf("store avatar: %w", err)
+	if err := os.WriteFile(filepath.Join(directory, filename), data, 0644); err != nil {
+		return File{}, fmt.Errorf("store uploaded file: %w", err)
 	}
-	return "/uploads/users/" + fmt.Sprint(userID) + "/" + filename, nil
+	url := PublicURLPrefix + "/" + category + "/" + fmt.Sprint(ownerID) + "/" + filename
+	return File{URL: url, MediaType: mediaType, Size: int64(len(data))}, nil
+}
+
+// SaveAvatar is a convenience wrapper for the user module. Other modules can
+// call Upload directly with their own policy and category.
+func (s *Service) SaveAvatar(ctx context.Context, userID int, source io.Reader) (string, error) {
+	file, err := s.Upload(ctx, "avatars", userID, source, Policy{
+		MaxSize:           MaxAvatarSize,
+		AllowedMediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
+	})
+	if errors.Is(err, ErrInvalidFile) {
+		return "", ErrInvalidImage
+	}
+	if err != nil {
+		return "", err
+	}
+	return file.URL, nil
 }
 
 func (s *Service) Delete(url string) error {
@@ -92,4 +120,45 @@ func (s *Service) Delete(url string) error {
 		return fmt.Errorf("remove old upload: %w", err)
 	}
 	return nil
+}
+
+var extensions = map[string]string{
+	"image/jpeg":      ".jpg",
+	"image/png":       ".png",
+	"image/gif":       ".gif",
+	"image/webp":      ".webp",
+	"application/pdf": ".pdf",
+	"text/plain":      ".txt",
+}
+
+func detectMediaType(data []byte) string {
+	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
+		return "image/webp"
+	}
+	sample := data
+	if len(sample) > 512 {
+		sample = sample[:512]
+	}
+	return strings.Split(http.DetectContentType(sample), ";")[0]
+}
+
+func allowed(mediaType string, allowedTypes []string) bool {
+	for _, candidate := range allowedTypes {
+		if strings.EqualFold(strings.TrimSpace(candidate), mediaType) {
+			return true
+		}
+	}
+	return false
+}
+
+func validCategory(category string) bool {
+	if category == "" {
+		return false
+	}
+	for _, char := range category {
+		if !((char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || (char >= '0' && char <= '9') || char == '-' || char == '_') {
+			return false
+		}
+	}
+	return true
 }
