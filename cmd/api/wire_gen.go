@@ -12,6 +12,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/config"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/module/rbac"
+	"github.com/umardev500/jnt-ops/internal/module/scanner"
 	"github.com/umardev500/jnt-ops/internal/module/user"
 	"github.com/umardev500/jnt-ops/internal/platform/database"
 )
@@ -40,7 +41,11 @@ func InitializeApp() (*app.App, error) {
 	userModule := user.NewModule(userHandler)
 	rbacHandler := rbac.NewHandler(service)
 	rbacModule := rbac.NewModule(rbacHandler)
-	v := provideModules(userModule, rbacModule)
+	scannerRepository := scanner.NewRepository(client)
+	scannerService := scanner.NewService(scannerRepository)
+	scannerHandler := scanner.NewHandler(scannerService)
+	scannerModule := scanner.NewModule(scannerHandler)
+	v := provideModules(userModule, rbacModule, scannerModule)
 	appApp, err := app.New(configConfig, client, module, v...)
 	if err != nil {
 		return nil, err

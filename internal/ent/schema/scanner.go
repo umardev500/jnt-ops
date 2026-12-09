@@ -1,0 +1,30 @@
+package schema
+
+import (
+	"entgo.io/ent"
+	"entgo.io/ent/schema/edge"
+	"entgo.io/ent/schema/field"
+)
+
+// Scanner represents a company-owned handheld scanner.
+type Scanner struct {
+	ent.Schema
+}
+
+func (Scanner) Fields() []ent.Field {
+	return []ent.Field{
+		field.String("asset_tag").NotEmpty().Unique(),
+		field.String("name").NotEmpty(),
+		field.String("model").Optional(),
+		field.String("serial_number").Optional().Nillable().Unique(),
+		field.Enum("status").
+			Values("available", "in_use", "maintenance", "broken").
+			Default("available"),
+	}
+}
+
+func (Scanner) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("transactions", ScannerTransaction.Type),
+	}
+}

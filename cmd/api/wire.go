@@ -9,6 +9,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/config"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/module/rbac"
+	"github.com/umardev500/jnt-ops/internal/module/scanner"
 	"github.com/umardev500/jnt-ops/internal/module/user"
 	"github.com/umardev500/jnt-ops/internal/platform/database"
 )
@@ -25,6 +26,7 @@ func InitializeApp() (*app.App, error) {
 
 		auth.ProviderSet,
 		rbac.ProviderSet,
+		scanner.ProviderSet,
 		user.ProviderSet,
 		wire.Bind(new(auth.PermissionChecker), new(*rbac.Service)),
 

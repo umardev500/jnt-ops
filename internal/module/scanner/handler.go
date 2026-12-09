@@ -1,0 +1,183 @@
+package scanner
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"strconv"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/module"
+	"github.com/umardev500/jnt-ops/internal/module/auth"
+)
+
+type Handler struct {
+	service *Service
+}
+
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
+	scanners := router.Group("/scanners")
+	scanners.Get("", guard("scanners", "read"), h.List)
+	scanners.Post("", guard("scanners", "create"), h.Create)
+	scanners.Get("/:id/history", guard("scanners", "read"), h.History)
+	scanners.Post("/:id/checkout", guard("scanners", "checkout"), h.Checkout)
+	scanners.Post("/:id/return", guard("scanners", "return"), h.Return)
+	scanners.Get("/:id", guard("scanners", "read"), h.Get)
+	scanners.Put("/:id", guard("scanners", "update"), h.Update)
+	scanners.Patch("/:id/status", guard("scanners", "update"), h.SetStatus)
+	scanners.Delete("/:id", guard("scanners", "delete"), h.Delete)
+}
+
+func (h *Handler) List(c fiber.Ctx) error {
+	items, err := h.service.List(c.Context())
+	if err != nil {
+		return scannerError(err, "failed to list scanners")
+	}
+	return c.JSON(items)
+}
+
+func (h *Handler) Get(c fiber.Ctx) error {
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	item, err := h.service.Get(c.Context(), id)
+	if err != nil {
+		return scannerError(err, "failed to get scanner")
+	}
+	return c.JSON(item)
+}
+
+func (h *Handler) Create(c fiber.Ctx) error {
+	var input ScannerInput
+	if err := decodeScannerBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	item, err := h.service.Create(c.Context(), input)
+	if err != nil {
+		return scannerError(err, "failed to create scanner")
+	}
+	return c.Status(fiber.StatusCreated).JSON(item)
+}
+
+func (h *Handler) Update(c fiber.Ctx) error {
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	var input ScannerInput
+	if err := decodeScannerBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	item, err := h.service.Update(c.Context(), id, input)
+	if err != nil {
+		return scannerError(err, "failed to update scanner")
+	}
+	return c.JSON(item)
+}
+
+func (h *Handler) SetStatus(c fiber.Ctx) error {
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	var input StatusInput
+	if err := decodeScannerBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	item, err := h.service.SetStatus(c.Context(), id, input.Status)
+	if err != nil {
+		return scannerError(err, "failed to set scanner status")
+	}
+	return c.JSON(item)
+}
+
+func (h *Handler) Delete(c fiber.Ctx) error {
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	if err := h.service.Delete(c.Context(), id); err != nil {
+		return scannerError(err, "failed to delete scanner")
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) History(c fiber.Ctx) error {
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	items, err := h.service.History(c.Context(), id)
+	if err != nil {
+		return scannerError(err, "failed to get scanner history")
+	}
+	return c.JSON(items)
+}
+
+func (h *Handler) Checkout(c fiber.Ctx) error {
+	return h.checkoutOrReturn(c, true)
+}
+
+func (h *Handler) Return(c fiber.Ctx) error {
+	return h.checkoutOrReturn(c, false)
+}
+
+func (h *Handler) checkoutOrReturn(c fiber.Ctx, checkout bool) error {
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	if checkout {
+		transaction, err := h.service.Checkout(c.Context(), id, claims.UserID)
+		if err != nil {
+			return scannerError(err, "failed to check out scanner")
+		}
+		return c.Status(fiber.StatusCreated).JSON(transaction)
+	}
+	transaction, err := h.service.Return(c.Context(), id, claims.UserID)
+	if err != nil {
+		return scannerError(err, "failed to return scanner")
+	}
+	return c.JSON(transaction)
+}
+
+func parseScannerID(value string) (int, error) {
+	id, err := strconv.Atoi(value)
+	if err != nil || id <= 0 {
+		return 0, fiber.NewError(fiber.StatusBadRequest, "scanner id must be a positive integer")
+	}
+	return id, nil
+}
+
+func decodeScannerBody(c fiber.Ctx, destination any) error {
+	decoder := json.NewDecoder(bytes.NewReader(c.Body()))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(destination)
+}
+
+func scannerError(err error, message string) error {
+	switch {
+	case errors.Is(err, ErrInvalidInput):
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrCheckoutOwnerMismatch):
+		return fiber.NewError(fiber.StatusForbidden, "scanner is checked out by another user")
+	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNotCheckedOut), errors.Is(err, ErrHasHistory):
+		return fiber.NewError(fiber.StatusConflict, err.Error())
+	case ent.IsNotFound(err):
+		return fiber.NewError(fiber.StatusNotFound, "scanner not found")
+	case ent.IsConstraintError(err):
+		return fiber.NewError(fiber.StatusConflict, "asset tag or serial number already exists")
+	default:
+		return fiber.NewError(fiber.StatusInternalServerError, message)
+	}
+}

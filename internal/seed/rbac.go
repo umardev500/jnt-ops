@@ -39,6 +39,18 @@ var rbacCatalog = []featureSeed{
 			{name: "manage", description: "Manage roles, permissions, and assignments"},
 		},
 	},
+	{
+		name:        "scanners",
+		description: "Track company scanner devices and usage",
+		permissions: []permissionSeed{
+			{name: "read", description: "View scanners and usage history"},
+			{name: "create", description: "Register scanners"},
+			{name: "update", description: "Update scanner details and status"},
+			{name: "delete", description: "Remove unused scanners"},
+			{name: "checkout", description: "Check out scanners"},
+			{name: "return", description: "Return scanners"},
+		},
+	},
 }
 
 const adminRoleName = "admin"

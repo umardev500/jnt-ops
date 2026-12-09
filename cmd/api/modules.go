@@ -3,9 +3,10 @@ package main
 import (
 	"github.com/umardev500/jnt-ops/internal/module"
 	"github.com/umardev500/jnt-ops/internal/module/rbac"
+	"github.com/umardev500/jnt-ops/internal/module/scanner"
 	"github.com/umardev500/jnt-ops/internal/module/user"
 )
 
-func provideModules(userModule *user.Module, rbacModule *rbac.Module) []module.Module {
-	return []module.Module{userModule, rbacModule}
+func provideModules(userModule *user.Module, rbacModule *rbac.Module, scannerModule *scanner.Module) []module.Module {
+	return []module.Module{userModule, rbacModule, scannerModule}
 }

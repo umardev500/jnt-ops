@@ -1,0 +1,84 @@
+@baseUrl = http://localhost:3001
+
+### Log in as the seeded development user
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "developer",
+  "password": "dev-password-change-me"
+}
+
+### Capture the access token for protected requests
+@accessToken = {{login.response.body.$.access_token}}
+
+### List scanners
+GET {{baseUrl}}/api/scanners
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Register a scanner
+# @name createScanner
+POST {{baseUrl}}/api/scanners
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "asset_tag": "SCN-TEST-001",
+  "name": "Warehouse Scanner 1",
+  "model": "Zebra TC22",
+  "serial_number": "SN-SCN-TEST-001"
+}
+
+### Capture the scanner ID returned by createScanner
+@scannerId = {{createScanner.response.body.$.id}}
+
+### Get scanner details, including current and previous user
+GET {{baseUrl}}/api/scanners/{{scannerId}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Check out this scanner to the authenticated user
+# @name checkoutScanner
+POST {{baseUrl}}/api/scanners/{{scannerId}}/checkout
+Authorization: Bearer {{accessToken}}
+
+### View complete checkout and return history
+GET {{baseUrl}}/api/scanners/{{scannerId}}/history
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return the scanner (only the current user can return it)
+POST {{baseUrl}}/api/scanners/{{scannerId}}/return
+Authorization: Bearer {{accessToken}}
+
+### Mark scanner for maintenance after it has been returned
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}/status
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "status": "maintenance"
+}
+
+### Mark scanner available again after maintenance
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}/status
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "status": "available"
+}
+
+### Update scanner details
+PUT {{baseUrl}}/api/scanners/{{scannerId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "asset_tag": "SCN-TEST-001",
+  "name": "Warehouse Scanner 1 Updated",
+  "model": "Zebra TC22",
+  "serial_number": "SN-SCN-TEST-001"
+}

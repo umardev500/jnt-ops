@@ -56,6 +56,10 @@ func New(cfg *config.Config, db *ent.Client, authModule *auth.Module, modules ..
 			_ = db.Close()
 			return nil, fmt.Errorf("seed development user: %w", err)
 		}
+		if err := seed.SeedDevelopmentScanners(ctx, db); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("seed development scanners: %w", err)
+		}
 	}
 
 	return app, nil

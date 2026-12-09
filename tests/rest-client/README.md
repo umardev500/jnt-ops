@@ -1,8 +1,8 @@
 # REST Client requests
 
-These requests use the VS Code REST Client extension. Start the API with `go run ./cmd/api` and make sure the configured PostgreSQL database is available. In development, startup creates the Ent schema and seeds the RBAC catalog plus a development login.
+These requests use the VS Code REST Client extension. Start the API with `go run ./cmd/api` and make sure the configured PostgreSQL database is available. In development, startup creates the Ent schema and seeds the RBAC catalog, a development login, and sample scanners.
 
-Open a `.http` file and select **Send Request** above a request. `hello.http` calls the public health and hello endpoints. `users.http` demonstrates login and user CRUD; `rbac.http` covers login, roles, permissions, user-role assignment, and feature toggling. After a clean schema reset, the seeded `users` feature, its read/create/update/delete permissions, the `admin` role, and development user have IDs `1`, `1`–`4`, `1`, and `1`. The development login is `developer` / `dev-password-change-me` by default; configure `AUTH_DEV_USER_PASSWORD` to change the password. Send the login request first in each file, and send each create request before its corresponding get/update/delete requests.
+Open a `.http` file and select **Send Request** above a request. `hello.http` calls the public health and hello endpoints. `users.http` demonstrates login and user CRUD; `rbac.http` covers roles, permissions, user-role assignment, and feature toggling; `scanners.http` demonstrates scanner registration, status updates, checkout, return, and usage history. Development startup seeds three sample scanners: one available scanner with a completed use history, one in maintenance, and one marked broken. The development login is `developer` / `dev-password-change-me` by default; configure `AUTH_DEV_USER_PASSWORD` to change the password. Send the login request first in each file, and send each create request before its corresponding follow-up requests.
 
 RBAC endpoints:
 
@@ -19,6 +19,15 @@ RBAC endpoints:
 Authentication endpoint:
 
 - `POST /api/auth/login` with `{"username":"developer","password":"dev-password-change-me"}` returns a bearer access token. Login uses the unique username; user email remains a separate contact field.
+
+Scanner endpoints:
+
+- `GET /api/scanners` and `GET /api/scanners/:id` show scanner details, current user, and last user.
+- `POST /api/scanners` registers a scanner with a unique asset tag and optional serial number.
+- `PUT /api/scanners/:id` updates scanner details; `PATCH /api/scanners/:id/status` sets `available`, `maintenance`, or `broken`.
+- `POST /api/scanners/:id/checkout` checks out a scanner to the authenticated user; `POST /api/scanners/:id/return` returns it. Only the current borrower can return it.
+- `GET /api/scanners/:id/history` lists all checkout and return records in newest-first order.
+- `DELETE /api/scanners/:id` removes a scanner only if it has no usage history.
 
 User endpoints:
 
