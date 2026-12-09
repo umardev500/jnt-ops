@@ -17,6 +17,7 @@ func (Feature) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("name").NotEmpty().Unique(),
 		field.String("description").Optional(),
+		field.Bool("enabled").Default(true),
 	}
 }
 

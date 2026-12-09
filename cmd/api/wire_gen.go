@@ -10,6 +10,7 @@ import (
 	"github.com/google/wire"
 	"github.com/umardev500/jnt-ops/internal/app"
 	"github.com/umardev500/jnt-ops/internal/config"
+	"github.com/umardev500/jnt-ops/internal/module/rbac"
 	"github.com/umardev500/jnt-ops/internal/module/user"
 	"github.com/umardev500/jnt-ops/internal/platform/database"
 )
@@ -29,7 +30,11 @@ func InitializeApp() (*app.App, error) {
 	service := user.NewService(repository)
 	handler := user.NewHandler(service)
 	module := user.NewModule(handler)
-	v := provideModules(module)
+	rbacRepository := rbac.NewRepository(client)
+	rbacService := rbac.NewService(rbacRepository)
+	rbacHandler := rbac.NewHandler(rbacService)
+	rbacModule := rbac.NewModule(rbacHandler)
+	v := provideModules(module, rbacModule)
 	appApp, err := app.New(configConfig, client, v...)
 	if err != nil {
 		return nil, err

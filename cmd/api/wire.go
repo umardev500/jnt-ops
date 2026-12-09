@@ -7,6 +7,7 @@ import (
 	"github.com/google/wire"
 	"github.com/umardev500/jnt-ops/internal/app"
 	"github.com/umardev500/jnt-ops/internal/config"
+	"github.com/umardev500/jnt-ops/internal/module/rbac"
 	"github.com/umardev500/jnt-ops/internal/module/user"
 	"github.com/umardev500/jnt-ops/internal/platform/database"
 )
@@ -21,6 +22,7 @@ func InitializeApp() (*app.App, error) {
 	wire.Build(
 		appSet,
 
+		rbac.ProviderSet,
 		user.ProviderSet,
 
 		provideModules,

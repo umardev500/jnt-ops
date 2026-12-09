@@ -1,0 +1,66 @@
+@baseUrl = http://localhost:3001
+@featureId = 1
+@adminRoleId = 1
+@roleId = 1
+@userId = 1
+
+### List features and permissions
+GET {{baseUrl}}/api/rbac/features
+Accept: application/json
+
+### Enable or disable a feature (set featureId from the list response)
+PATCH {{baseUrl}}/api/rbac/features/{{featureId}}
+Content-Type: application/json
+
+{
+  "enabled": false
+}
+
+### List roles and permissions
+GET {{baseUrl}}/api/rbac/roles
+Accept: application/json
+
+### Get the seeded admin role
+GET {{baseUrl}}/api/rbac/roles/{{adminRoleId}}
+Accept: application/json
+
+### Create a role
+POST {{baseUrl}}/api/rbac/roles
+Content-Type: application/json
+
+{
+  "name": "support",
+  "description": "Support team"
+}
+
+### Get a role (set roleId from the create response)
+GET {{baseUrl}}/api/rbac/roles/{{roleId}}
+Accept: application/json
+
+### Update a role
+PUT {{baseUrl}}/api/rbac/roles/{{roleId}}
+Content-Type: application/json
+
+{
+  "name": "support",
+  "description": "Support team with user read access"
+}
+
+### Replace a role's permission set (seed IDs: read=1, create=2, update=3, delete=4)
+PUT {{baseUrl}}/api/rbac/roles/{{roleId}}/permissions
+Content-Type: application/json
+
+{
+  "permission_ids": [1]
+}
+
+### Replace a user's role set (set userId and use role IDs from the roles response)
+PUT {{baseUrl}}/api/rbac/users/{{userId}}/roles
+Content-Type: application/json
+
+{
+  "role_ids": [1]
+}
+
+### Delete a role
+DELETE {{baseUrl}}/api/rbac/roles/{{roleId}}
