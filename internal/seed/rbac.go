@@ -32,6 +32,13 @@ var rbacCatalog = []featureSeed{
 			{name: "delete", description: "Delete users"},
 		},
 	},
+	{
+		name:        "rbac",
+		description: "Manage roles and permissions",
+		permissions: []permissionSeed{
+			{name: "manage", description: "Manage roles, permissions, and assignments"},
+		},
+	},
 }
 
 const adminRoleName = "admin"

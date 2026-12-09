@@ -18,17 +18,18 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(router fiber.Router) {
+func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string) fiber.Handler) {
 	rbac := router.Group("/rbac")
-	rbac.Get("/features", h.ListFeatures)
-	rbac.Patch("/features/:id", h.SetFeatureEnabled)
-	rbac.Get("/roles", h.ListRoles)
-	rbac.Get("/roles/:id", h.GetRole)
-	rbac.Post("/roles", h.CreateRole)
-	rbac.Put("/roles/:id", h.UpdateRole)
-	rbac.Put("/roles/:id/permissions", h.SetRolePermissions)
-	rbac.Delete("/roles/:id", h.DeleteRole)
-	rbac.Put("/users/:id/roles", h.SetUserRoles)
+	manage := guard("rbac", "manage")
+	rbac.Get("/features", manage, h.ListFeatures)
+	rbac.Patch("/features/:id", manage, h.SetFeatureEnabled)
+	rbac.Get("/roles", manage, h.ListRoles)
+	rbac.Get("/roles/:id", manage, h.GetRole)
+	rbac.Post("/roles", manage, h.CreateRole)
+	rbac.Put("/roles/:id", manage, h.UpdateRole)
+	rbac.Put("/roles/:id/permissions", manage, h.SetRolePermissions)
+	rbac.Delete("/roles/:id", manage, h.DeleteRole)
+	rbac.Put("/users/:id/roles", manage, h.SetUserRoles)
 }
 
 func (h *Handler) ListFeatures(c fiber.Ctx) error {

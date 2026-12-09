@@ -26,6 +26,7 @@ func InitializeApp() (*app.App, error) {
 		auth.ProviderSet,
 		rbac.ProviderSet,
 		user.ProviderSet,
+		wire.Bind(new(auth.PermissionChecker), new(*rbac.Service)),
 
 		provideModules,
 	)

@@ -14,6 +14,6 @@ func (a *App) RegisterRoutes() {
 	protected := api.Group("", a.auth.Middleware())
 
 	for _, module := range a.modules {
-		module.RegisterRoutes(protected)
+		module.RegisterRoutes(protected, a.auth.Guard)
 	}
 }

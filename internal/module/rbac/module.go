@@ -13,8 +13,8 @@ func NewModule(handler *Handler) *Module {
 	return &Module{handler: handler}
 }
 
-func (m *Module) RegisterRoutes(router fiber.Router) {
-	m.handler.RegisterRoutes(router)
+func (m *Module) RegisterRoutes(router fiber.Router, guard module.Guard) {
+	m.handler.RegisterRoutes(router, guard)
 }
 
 var _ module.Module = (*Module)(nil)

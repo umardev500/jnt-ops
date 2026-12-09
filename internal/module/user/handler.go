@@ -18,13 +18,13 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(router fiber.Router) {
+func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string) fiber.Handler) {
 	router.Get("/hello", h.Hello)
-	router.Get("/users", h.List)
-	router.Get("/users/:id", h.Get)
-	router.Post("/users", h.Create)
-	router.Put("/users/:id", h.Update)
-	router.Delete("/users/:id", h.Delete)
+	router.Get("/users", guard("users", "read"), h.List)
+	router.Get("/users/:id", guard("users", "read"), h.Get)
+	router.Post("/users", guard("users", "create"), h.Create)
+	router.Put("/users/:id", guard("users", "update"), h.Update)
+	router.Delete("/users/:id", guard("users", "delete"), h.Delete)
 }
 
 func (h *Handler) Hello(c fiber.Ctx) error {

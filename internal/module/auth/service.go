@@ -26,20 +26,22 @@ type Claims struct {
 }
 
 type Service struct {
-	repository Repository
-	secret     []byte
-	issuer     string
-	tokenTTL   time.Duration
-	now        func() time.Time
+	repository  Repository
+	permissions PermissionChecker
+	secret      []byte
+	issuer      string
+	tokenTTL    time.Duration
+	now         func() time.Time
 }
 
-func NewService(repository Repository, cfg config.AuthConfig) *Service {
+func NewService(repository Repository, permissions PermissionChecker, cfg config.AuthConfig) *Service {
 	return &Service{
-		repository: repository,
-		secret:     []byte(cfg.JWTSecret),
-		issuer:     cfg.JWTIssuer,
-		tokenTTL:   cfg.TokenTTL,
-		now:        time.Now,
+		repository:  repository,
+		permissions: permissions,
+		secret:      []byte(cfg.JWTSecret),
+		issuer:      cfg.JWTIssuer,
+		tokenTTL:    cfg.TokenTTL,
+		now:         time.Now,
 	}
 }
 

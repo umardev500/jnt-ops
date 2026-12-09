@@ -2,6 +2,7 @@ package auth
 
 import (
 	"github.com/gofiber/fiber/v3"
+	"github.com/umardev500/jnt-ops/internal/module"
 )
 
 type Module struct {
@@ -19,3 +20,9 @@ func (m *Module) RegisterPublicRoutes(router fiber.Router) {
 func (m *Module) Middleware() fiber.Handler {
 	return m.handler.service.Middleware()
 }
+
+func (m *Module) Guard(featureName, permissionName string) fiber.Handler {
+	return m.handler.service.Guard(featureName, permissionName)
+}
+
+var _ module.Guard = (*Module)(nil).Guard

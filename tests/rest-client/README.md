@@ -28,4 +28,4 @@ User endpoints:
 - `PUT /api/users/:id`
 - `DELETE /api/users/:id`
 
-All `/api` endpoints except `POST /api/auth/login` require a bearer access token. `HasPermission` returns false while a feature is disabled; feature permission enforcement can be added to protected operations as those endpoints are implemented.
+All `/api` endpoints except `POST /api/auth/login` require a bearer access token. User routes also require the matching `users.read`, `users.create`, `users.update`, or `users.delete` permission. RBAC management routes require `rbac.manage`. Permission checks deny access while their feature is disabled.
