@@ -1,8 +1,17 @@
 package user
 
-import "context"
+import (
+	"context"
+
+	"github.com/umardev500/jnt-ops/internal/ent"
+)
 
 // Repository defines the data operations used by the user service.
 type Repository interface {
 	Hello(context.Context) (string, error)
+	List(context.Context) ([]*ent.User, error)
+	Get(context.Context, int) (*ent.User, error)
+	Create(context.Context, string, string, int) (*ent.User, error)
+	Update(context.Context, int, string, string, int) (*ent.User, error)
+	Delete(context.Context, int) error
 }

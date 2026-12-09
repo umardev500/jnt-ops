@@ -49,6 +49,10 @@ func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, er
 			_ = db.Close()
 			return nil, fmt.Errorf("seed RBAC data: %w", err)
 		}
+		if err := seed.SeedDevelopmentUser(ctx, db); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("seed development user: %w", err)
+		}
 	}
 
 	return app, nil

@@ -1,17 +1,63 @@
 package user
 
-import "context"
+import (
+	"context"
+	"fmt"
 
-type repositoryImpl struct{}
+	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/ent/user"
+)
 
-func NewRepository() Repository {
-	return &repositoryImpl{}
+type repositoryImpl struct {
+	client *ent.Client
+}
+
+func NewRepository(client *ent.Client) Repository {
+	return &repositoryImpl{client: client}
 }
 
 func (r *repositoryImpl) Hello(ctx context.Context) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-
 	return "Hello, world!", nil
+}
+
+func (r *repositoryImpl) List(ctx context.Context) ([]*ent.User, error) {
+	return r.client.User.Query().WithRoles().All(ctx)
+}
+
+func (r *repositoryImpl) Get(ctx context.Context, id int) (*ent.User, error) {
+	return r.client.User.Query().Where(user.ID(id)).WithRoles().Only(ctx)
+}
+
+func (r *repositoryImpl) Create(ctx context.Context, name, email string, age int) (*ent.User, error) {
+	entity, err := r.client.User.Create().
+		SetName(name).
+		SetEmail(email).
+		SetAge(age).
+		Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("create user: %w", err)
+	}
+	return r.Get(ctx, entity.ID)
+}
+
+func (r *repositoryImpl) Update(ctx context.Context, id int, name, email string, age int) (*ent.User, error) {
+	entity, err := r.client.User.UpdateOneID(id).
+		SetName(name).
+		SetEmail(email).
+		SetAge(age).
+		Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("update user %d: %w", id, err)
+	}
+	return r.Get(ctx, entity.ID)
+}
+
+func (r *repositoryImpl) Delete(ctx context.Context, id int) error {
+	if err := r.client.User.DeleteOneID(id).Exec(ctx); err != nil {
+		return fmt.Errorf("delete user %d: %w", id, err)
+	}
+	return nil
 }

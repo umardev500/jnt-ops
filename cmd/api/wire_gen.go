@@ -26,7 +26,7 @@ func InitializeApp() (*app.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	repository := user.NewRepository()
+	repository := user.NewRepository(client)
 	service := user.NewService(repository)
 	handler := user.NewHandler(service)
 	module := user.NewModule(handler)

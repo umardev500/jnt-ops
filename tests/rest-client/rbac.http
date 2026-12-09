@@ -1,8 +1,7 @@
 @baseUrl = http://localhost:3001
 @featureId = 1
 @adminRoleId = 1
-@roleId = 1
-@userId = 1
+@userId = 2
 
 ### List features and permissions
 GET {{baseUrl}}/api/rbac/features
@@ -25,6 +24,7 @@ GET {{baseUrl}}/api/rbac/roles/{{adminRoleId}}
 Accept: application/json
 
 ### Create a role
+# @name createRole
 POST {{baseUrl}}/api/rbac/roles
 Content-Type: application/json
 
@@ -33,7 +33,10 @@ Content-Type: application/json
   "description": "Support team"
 }
 
-### Get a role (set roleId from the create response)
+### Capture the ID returned by createRole for the following calls
+@roleId = {{createRole.response.body.$.id}}
+
+### Get the role created above
 GET {{baseUrl}}/api/rbac/roles/{{roleId}}
 Accept: application/json
 
@@ -51,7 +54,7 @@ PUT {{baseUrl}}/api/rbac/roles/{{roleId}}/permissions
 Content-Type: application/json
 
 {
-  "permission_ids": [1]
+  "permission_ids": [1, 2]
 }
 
 ### Replace a user's role set (set userId and use role IDs from the roles response)
@@ -59,7 +62,7 @@ PUT {{baseUrl}}/api/rbac/users/{{userId}}/roles
 Content-Type: application/json
 
 {
-  "role_ids": [1]
+  "role_ids": [2]
 }
 
 ### Delete a role

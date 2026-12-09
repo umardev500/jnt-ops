@@ -1,0 +1,41 @@
+@baseUrl = http://localhost:3001
+@seedUserId = 1
+
+### List users
+GET {{baseUrl}}/api/users
+Accept: application/json
+
+### Get the seeded development user (ID 1 after a clean reset)
+GET {{baseUrl}}/api/users/{{seedUserId}}
+Accept: application/json
+
+### Create a user
+# @name createUser
+POST {{baseUrl}}/api/users
+Content-Type: application/json
+
+{
+  "name": "REST Client User",
+  "email": "rest-client-user@example.test",
+  "age": 30
+}
+
+### Capture the ID returned by createUser for the following calls
+@userId = {{createUser.response.body.$.id}}
+
+### Get the user created above
+GET {{baseUrl}}/api/users/{{userId}}
+Accept: application/json
+
+### Update a user
+PUT {{baseUrl}}/api/users/{{userId}}
+Content-Type: application/json
+
+{
+  "name": "REST Client User Updated",
+  "email": "rest-client-user@example.test",
+  "age": 31
+}
+
+### Delete a user
+DELETE {{baseUrl}}/api/users/{{userId}}
