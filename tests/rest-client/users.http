@@ -1,13 +1,28 @@
 @baseUrl = http://localhost:3001
 @seedUserId = 1
 
+### Log in as the seeded development user
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "developer",
+  "password": "dev-password-change-me"
+}
+
+### Capture the access token for protected requests
+@accessToken = {{login.response.body.$.access_token}}
+
 ### List users
 GET {{baseUrl}}/api/users
 Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Get the seeded development user (ID 1 after a clean reset)
 GET {{baseUrl}}/api/users/{{seedUserId}}
 Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Create a user
 # @name createUser
@@ -16,8 +31,10 @@ Content-Type: application/json
 
 {
   "name": "REST Client User",
+  "username": "rest-client-user",
   "email": "rest-client-user@example.test",
-  "age": 30
+  "age": 30,
+  "password": "rest-client-password"
 }
 
 ### Capture the ID returned by createUser for the following calls
@@ -26,16 +43,20 @@ Content-Type: application/json
 ### Get the user created above
 GET {{baseUrl}}/api/users/{{userId}}
 Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Update a user
 PUT {{baseUrl}}/api/users/{{userId}}
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
   "name": "REST Client User Updated",
+  "username": "rest-client-user",
   "email": "rest-client-user@example.test",
   "age": 31
 }
 
 ### Delete a user
 DELETE {{baseUrl}}/api/users/{{userId}}
+Authorization: Bearer {{accessToken}}

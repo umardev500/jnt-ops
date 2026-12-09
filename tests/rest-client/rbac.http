@@ -3,13 +3,28 @@
 @adminRoleId = 1
 @userId = 2
 
+### Log in as the seeded development user
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "developer",
+  "password": "dev-password-change-me"
+}
+
+### Capture the access token for protected requests
+@accessToken = {{login.response.body.$.access_token}}
+
 ### List features and permissions
 GET {{baseUrl}}/api/rbac/features
 Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Enable or disable a feature (set featureId from the list response)
 PATCH {{baseUrl}}/api/rbac/features/{{featureId}}
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
   "enabled": false
@@ -18,15 +33,18 @@ Content-Type: application/json
 ### List roles and permissions
 GET {{baseUrl}}/api/rbac/roles
 Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Get the seeded admin role
 GET {{baseUrl}}/api/rbac/roles/{{adminRoleId}}
 Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Create a role
 # @name createRole
 POST {{baseUrl}}/api/rbac/roles
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
   "name": "support",
@@ -43,6 +61,7 @@ Accept: application/json
 ### Update a role
 PUT {{baseUrl}}/api/rbac/roles/{{roleId}}
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
   "name": "support",
@@ -52,6 +71,7 @@ Content-Type: application/json
 ### Replace a role's permission set (seed IDs: read=1, create=2, update=3, delete=4)
 PUT {{baseUrl}}/api/rbac/roles/{{roleId}}/permissions
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
   "permission_ids": [1, 2]
@@ -60,6 +80,7 @@ Content-Type: application/json
 ### Replace a user's role set (set userId and use role IDs from the roles response)
 PUT {{baseUrl}}/api/rbac/users/{{userId}}/roles
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
   "role_ids": [2]
@@ -67,3 +88,4 @@ Content-Type: application/json
 
 ### Delete a role
 DELETE {{baseUrl}}/api/rbac/roles/{{roleId}}
+Authorization: Bearer {{accessToken}}

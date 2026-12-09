@@ -1,0 +1,121 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwt"
+	"github.com/umardev500/jnt-ops/internal/config"
+	"golang.org/x/crypto/bcrypt"
+)
+
+var ErrInvalidToken = errors.New("invalid or expired access token")
+var ErrInvalidCredentials = errors.New("username or password is incorrect")
+var ErrInvalidLoginInput = errors.New("username and password are required")
+
+const emailClaim = "email"
+
+type Claims struct {
+	UserID int
+	Email  string
+}
+
+type Service struct {
+	repository Repository
+	secret     []byte
+	issuer     string
+	tokenTTL   time.Duration
+	now        func() time.Time
+}
+
+func NewService(repository Repository, cfg config.AuthConfig) *Service {
+	return &Service{
+		repository: repository,
+		secret:     []byte(cfg.JWTSecret),
+		issuer:     cfg.JWTIssuer,
+		tokenTTL:   cfg.TokenTTL,
+		now:        time.Now,
+	}
+}
+
+func (s *Service) Login(ctx context.Context, username, password string) (TokenResponse, error) {
+	username = strings.ToLower(strings.TrimSpace(username))
+	if username == "" || password == "" {
+		return TokenResponse{}, ErrInvalidLoginInput
+	}
+
+	credentials, err := s.repository.FindCredentialsByUsername(ctx, username)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return TokenResponse{}, ErrInvalidCredentials
+		}
+		return TokenResponse{}, fmt.Errorf("load login credentials: %w", err)
+	}
+	if credentials.PasswordHash == "" || bcrypt.CompareHashAndPassword([]byte(credentials.PasswordHash), []byte(password)) != nil {
+		return TokenResponse{}, ErrInvalidCredentials
+	}
+
+	token, expiresAt, err := s.IssueAccessToken(ctx, credentials.ID, credentials.Email)
+	if err != nil {
+		return TokenResponse{}, err
+	}
+	return TokenResponse{AccessToken: token, TokenType: "Bearer", ExpiresAt: expiresAt}, nil
+}
+
+func (s *Service) IssueAccessToken(ctx context.Context, userID int, email string) (string, time.Time, error) {
+	if err := ctx.Err(); err != nil {
+		return "", time.Time{}, err
+	}
+	if userID <= 0 || email == "" {
+		return "", time.Time{}, fmt.Errorf("user id and email are required")
+	}
+
+	now := s.now().UTC()
+	expiresAt := now.Add(s.tokenTTL)
+	token, err := jwt.NewBuilder().
+		Issuer(s.issuer).
+		Subject(strconv.Itoa(userID)).
+		IssuedAt(now).
+		Expiration(expiresAt).
+		Claim(emailClaim, email).
+		Build()
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("build access token: %w", err)
+	}
+
+	signed, err := jwt.Sign(token, jwt.WithKey(jwa.HS256(), s.secret))
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("sign access token: %w", err)
+	}
+	return string(signed), expiresAt, nil
+}
+
+func (s *Service) ParseAccessToken(raw string) (Claims, error) {
+	token, err := jwt.Parse([]byte(raw),
+		jwt.WithKey(jwa.HS256(), s.secret),
+		jwt.WithIssuer(s.issuer),
+	)
+	if err != nil {
+		return Claims{}, ErrInvalidToken
+	}
+
+	subject, ok := token.Subject()
+	if !ok {
+		return Claims{}, ErrInvalidToken
+	}
+	userID, err := strconv.Atoi(subject)
+	if err != nil || userID <= 0 {
+		return Claims{}, ErrInvalidToken
+	}
+	email, err := jwt.Get[string](token, emailClaim)
+	if err != nil || email == "" {
+		return Claims{}, ErrInvalidToken
+	}
+
+	return Claims{UserID: userID, Email: email}, nil
+}

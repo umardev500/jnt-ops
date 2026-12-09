@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/ent/role"
 	"github.com/umardev500/jnt-ops/internal/ent/user"
@@ -11,13 +13,18 @@ import (
 
 const (
 	developmentUserName  = "Development User"
+	developmentUsername  = "developer"
 	developmentUserEmail = "developer@example.test"
 	developmentUserAge   = 30
 )
 
 // SeedDevelopmentUser creates a local user and assigns the seeded admin role.
 // Existing user data and extra role assignments are preserved.
-func SeedDevelopmentUser(ctx context.Context, client *ent.Client) error {
+func SeedDevelopmentUser(ctx context.Context, client *ent.Client, password string) error {
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("hash development user password: %w", err)
+	}
 	tx, err := client.Tx(ctx)
 	if err != nil {
 		return fmt.Errorf("begin development user seed transaction: %w", err)
@@ -33,8 +40,10 @@ func SeedDevelopmentUser(ctx context.Context, client *ent.Client) error {
 	if ent.IsNotFound(err) {
 		developmentUser, err = tx.Client().User.Create().
 			SetName(developmentUserName).
+			SetUsername(developmentUsername).
 			SetEmail(developmentUserEmail).
 			SetAge(developmentUserAge).
+			SetPasswordHash(string(passwordHash)).
 			AddRoles(admin).
 			Save(ctx)
 		if err != nil {
@@ -45,6 +54,18 @@ func SeedDevelopmentUser(ctx context.Context, client *ent.Client) error {
 		_ = tx.Rollback()
 		return fmt.Errorf("find development user: %w", err)
 	} else {
+		if developmentUser.Username == nil || *developmentUser.Username == "" {
+			if _, err := developmentUser.Update().SetUsername(developmentUsername).Save(ctx); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("set development user username: %w", err)
+			}
+		}
+		if developmentUser.PasswordHash == "" {
+			if _, err := developmentUser.Update().SetPasswordHash(string(passwordHash)).Save(ctx); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("set development user password: %w", err)
+			}
+		}
 		roleIDs, err := developmentUser.QueryRoles().IDs(ctx)
 		if err != nil {
 			_ = tx.Rollback()

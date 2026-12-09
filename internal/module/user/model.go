@@ -1,9 +1,11 @@
 package user
 
 type UserInput struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Age   int    `json:"age"`
+	Name     string `json:"name"`
+	Username string `json:"username"`
+	Email    string `json:"email"`
+	Age      int    `json:"age"`
+	Password string `json:"password,omitempty"`
 }
 
 type Role struct {
@@ -13,9 +15,10 @@ type Role struct {
 }
 
 type User struct {
-	ID    int    `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Age   int    `json:"age"`
-	Roles []Role `json:"roles"`
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Username string `json:"username"`
+	Email    string `json:"email"`
+	Age      int    `json:"age"`
+	Roles    []Role `json:"roles"`
 }

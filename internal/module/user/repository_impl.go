@@ -31,11 +31,13 @@ func (r *repositoryImpl) Get(ctx context.Context, id int) (*ent.User, error) {
 	return r.client.User.Query().Where(user.ID(id)).WithRoles().Only(ctx)
 }
 
-func (r *repositoryImpl) Create(ctx context.Context, name, email string, age int) (*ent.User, error) {
+func (r *repositoryImpl) Create(ctx context.Context, name, username, email string, age int, passwordHash string) (*ent.User, error) {
 	entity, err := r.client.User.Create().
 		SetName(name).
+		SetUsername(username).
 		SetEmail(email).
 		SetAge(age).
+		SetPasswordHash(passwordHash).
 		Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("create user: %w", err)
@@ -43,12 +45,16 @@ func (r *repositoryImpl) Create(ctx context.Context, name, email string, age int
 	return r.Get(ctx, entity.ID)
 }
 
-func (r *repositoryImpl) Update(ctx context.Context, id int, name, email string, age int) (*ent.User, error) {
-	entity, err := r.client.User.UpdateOneID(id).
+func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, email string, age int, passwordHash *string) (*ent.User, error) {
+	update := r.client.User.UpdateOneID(id).
 		SetName(name).
+		SetUsername(username).
 		SetEmail(email).
-		SetAge(age).
-		Save(ctx)
+		SetAge(age)
+	if passwordHash != nil {
+		update.SetPasswordHash(*passwordHash)
+	}
+	entity, err := update.Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("update user %d: %w", id, err)
 	}

@@ -1,8 +1,8 @@
 # REST Client requests
 
-These requests use the VS Code REST Client extension. Start the API with `go run ./cmd/api` and make sure the configured PostgreSQL database is available. In development, startup creates the Ent schema and seeds the RBAC catalog.
+These requests use the VS Code REST Client extension. Start the API with `go run ./cmd/api` and make sure the configured PostgreSQL database is available. In development, startup creates the Ent schema and seeds the RBAC catalog plus a development login.
 
-Open a `.http` file and select **Send Request** above a request. `hello.http` calls the health and hello endpoints. `users.http` demonstrates user CRUD; `rbac.http` covers roles, permissions, user-role assignment, and feature toggling. After a clean schema reset, the seeded `users` feature, its read/create/update/delete permissions, the `admin` role, and development user have IDs `1`, `1`–`4`, `1`, and `1`. The user and role CRUD requests capture their new IDs from the create responses, so send each create request before its corresponding get/update/delete requests.
+Open a `.http` file and select **Send Request** above a request. `hello.http` calls the public health and hello endpoints. `users.http` demonstrates login and user CRUD; `rbac.http` covers login, roles, permissions, user-role assignment, and feature toggling. After a clean schema reset, the seeded `users` feature, its read/create/update/delete permissions, the `admin` role, and development user have IDs `1`, `1`–`4`, `1`, and `1`. The development login is `developer` / `dev-password-change-me` by default; configure `AUTH_DEV_USER_PASSWORD` to change the password. Send the login request first in each file, and send each create request before its corresponding get/update/delete requests.
 
 RBAC endpoints:
 
@@ -16,6 +16,10 @@ RBAC endpoints:
 - `DELETE /api/rbac/roles/:id`
 - `PUT /api/rbac/users/:id/roles` with `{"role_ids":[...]}`; this replaces the user's complete role set, and an empty list clears it.
 
+Authentication endpoint:
+
+- `POST /api/auth/login` with `{"username":"developer","password":"dev-password-change-me"}` returns a bearer access token. Login uses the unique username; user email remains a separate contact field.
+
 User endpoints:
 
 - `GET /api/users`
@@ -24,4 +28,4 @@ User endpoints:
 - `PUT /api/users/:id`
 - `DELETE /api/users/:id`
 
-RBAC endpoints currently have no authentication or authorization. `HasPermission` returns false while a feature is disabled; call it from protected feature operations when authentication is added.
+All `/api` endpoints except `POST /api/auth/login` require a bearer access token. `HasPermission` returns false while a feature is disabled; feature permission enforcement can be added to protected operations as those endpoints are implemented.

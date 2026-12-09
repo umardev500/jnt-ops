@@ -10,6 +10,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/config"
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/module"
+	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/seed"
 )
 
@@ -17,12 +18,13 @@ type App struct {
 	Config  *config.Config
 	DB      *ent.Client
 	Server  *fiber.App
+	auth    *auth.Module
 	modules []module.Module
 }
 
 const schemaCreationTimeout = 30 * time.Second
 
-func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, error) {
+func New(cfg *config.Config, db *ent.Client, authModule *auth.Module, modules ...module.Module) (*App, error) {
 	server := fiber.New(fiber.Config{
 		AppName: cfg.App.Name,
 	})
@@ -31,6 +33,7 @@ func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, er
 		Config:  cfg,
 		DB:      db,
 		Server:  server,
+		auth:    authModule,
 		modules: modules,
 	}
 
@@ -49,7 +52,7 @@ func New(cfg *config.Config, db *ent.Client, modules ...module.Module) (*App, er
 			_ = db.Close()
 			return nil, fmt.Errorf("seed RBAC data: %w", err)
 		}
-		if err := seed.SeedDevelopmentUser(ctx, db); err != nil {
+		if err := seed.SeedDevelopmentUser(ctx, db, cfg.Auth.DevUserPassword); err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("seed development user: %w", err)
 		}

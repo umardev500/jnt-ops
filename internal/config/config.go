@@ -1,8 +1,18 @@
 package config
 
+import "time"
+
 type Config struct {
-	App AppConfig
-	DB  DatabaseConfig
+	App  AppConfig
+	DB   DatabaseConfig
+	Auth AuthConfig
+}
+
+type AuthConfig struct {
+	JWTSecret       string
+	JWTIssuer       string
+	TokenTTL        time.Duration
+	DevUserPassword string
 }
 
 type AppConfig struct {

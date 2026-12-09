@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -29,6 +30,12 @@ func Load() (*Config, error) {
 			Password: getEnv("DB_PASSWORD", "umardev"),
 			Name:     getEnv("DB_NAME", "jnt_ops"),
 			SSLMode:  getEnv("DB_SSL_MODE", "disable"),
+		},
+		Auth: AuthConfig{
+			JWTSecret:       getEnv("AUTH_JWT_SECRET", "development-only-secret-change-before-deploy"),
+			JWTIssuer:       getEnv("AUTH_JWT_ISSUER", "jnt-ops"),
+			TokenTTL:        getDurationEnv("AUTH_TOKEN_TTL", 15*time.Minute),
+			DevUserPassword: getEnv("AUTH_DEV_USER_PASSWORD", "dev-password-change-me"),
 		},
 	}
 
@@ -66,6 +73,21 @@ func (c *Config) Validate() error {
 	if err := validatePort("DB_PORT", c.DB.Port); err != nil {
 		return err
 	}
+	if len(c.Auth.JWTSecret) < 32 {
+		return fmt.Errorf("AUTH_JWT_SECRET must be at least 32 bytes")
+	}
+	if c.App.Env != "development" && c.Auth.JWTSecret == "development-only-secret-change-before-deploy" {
+		return fmt.Errorf("AUTH_JWT_SECRET must be set outside development")
+	}
+	if c.Auth.JWTIssuer == "" {
+		return fmt.Errorf("AUTH_JWT_ISSUER is required")
+	}
+	if c.Auth.TokenTTL <= 0 {
+		return fmt.Errorf("AUTH_TOKEN_TTL must be positive")
+	}
+	if c.App.Env == "development" && len(c.Auth.DevUserPassword) < 8 {
+		return fmt.Errorf("AUTH_DEV_USER_PASSWORD must be at least 8 characters")
+	}
 
 	switch c.DB.SSLMode {
 	case "disable", "allow", "prefer", "require", "verify-ca", "verify-full":
@@ -74,6 +96,18 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+func getDurationEnv(key string, fallback time.Duration) time.Duration {
+	value, exists := os.LookupEnv(key)
+	if !exists || value == "" {
+		return fallback
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		return 0
+	}
+	return duration
 }
 
 func validatePort(name, value string) error {

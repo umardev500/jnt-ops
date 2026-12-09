@@ -7,6 +7,8 @@ import (
 	"net/mail"
 	"strings"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/umardev500/jnt-ops/internal/ent"
 )
 
@@ -48,10 +50,14 @@ func (s *Service) Get(ctx context.Context, id int) (User, error) {
 }
 
 func (s *Service) Create(ctx context.Context, input UserInput) (User, error) {
-	if err := validateUserInput(&input); err != nil {
+	if err := validateUserInput(&input, true); err != nil {
 		return User{}, err
 	}
-	entity, err := s.repo.Create(ctx, input.Name, input.Email, input.Age)
+	passwordHash, err := hashPassword(input.Password)
+	if err != nil {
+		return User{}, fmt.Errorf("hash user password: %w", err)
+	}
+	entity, err := s.repo.Create(ctx, input.Name, input.Username, input.Email, input.Age, passwordHash)
 	if err != nil {
 		return User{}, fmt.Errorf("create user: %w", err)
 	}
@@ -62,10 +68,18 @@ func (s *Service) Update(ctx context.Context, id int, input UserInput) (User, er
 	if id <= 0 {
 		return User{}, fmt.Errorf("%w: id must be a positive integer", ErrInvalidInput)
 	}
-	if err := validateUserInput(&input); err != nil {
+	if err := validateUserInput(&input, false); err != nil {
 		return User{}, err
 	}
-	entity, err := s.repo.Update(ctx, id, input.Name, input.Email, input.Age)
+	var passwordHash *string
+	if input.Password != "" {
+		hashed, err := hashPassword(input.Password)
+		if err != nil {
+			return User{}, fmt.Errorf("hash user password: %w", err)
+		}
+		passwordHash = &hashed
+	}
+	entity, err := s.repo.Update(ctx, id, input.Name, input.Username, input.Email, input.Age, passwordHash)
 	if err != nil {
 		return User{}, fmt.Errorf("update user %d: %w", id, err)
 	}
@@ -82,11 +96,15 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 	return nil
 }
 
-func validateUserInput(input *UserInput) error {
+func validateUserInput(input *UserInput, requirePassword bool) error {
 	input.Name = strings.TrimSpace(input.Name)
+	input.Username = strings.ToLower(strings.TrimSpace(input.Username))
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	if input.Name == "" {
 		return fmt.Errorf("%w: name is required", ErrInvalidInput)
+	}
+	if input.Username == "" {
+		return fmt.Errorf("%w: username is required", ErrInvalidInput)
 	}
 	if input.Email == "" {
 		return fmt.Errorf("%w: email is required", ErrInvalidInput)
@@ -98,16 +116,32 @@ func validateUserInput(input *UserInput) error {
 	if input.Age <= 0 {
 		return fmt.Errorf("%w: age must be positive", ErrInvalidInput)
 	}
+	if requirePassword && len(input.Password) < 8 {
+		return fmt.Errorf("%w: password must be at least 8 characters", ErrInvalidInput)
+	}
+	if !requirePassword && input.Password != "" && len(input.Password) < 8 {
+		return fmt.Errorf("%w: password must be at least 8 characters", ErrInvalidInput)
+	}
 	return nil
 }
 
+func hashPassword(password string) (string, error) {
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return string(hashed), err
+}
+
 func toUser(entity *ent.User) User {
+	username := ""
+	if entity.Username != nil {
+		username = *entity.Username
+	}
 	result := User{
-		ID:    entity.ID,
-		Name:  entity.Name,
-		Email: entity.Email,
-		Age:   entity.Age,
-		Roles: make([]Role, 0, len(entity.Edges.Roles)),
+		ID:       entity.ID,
+		Name:     entity.Name,
+		Username: username,
+		Email:    entity.Email,
+		Age:      entity.Age,
+		Roles:    make([]Role, 0, len(entity.Edges.Roles)),
 	}
 	for _, role := range entity.Edges.Roles {
 		result.Roles = append(result.Roles, Role{

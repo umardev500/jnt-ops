@@ -11,7 +11,7 @@ type Repository interface {
 	Hello(context.Context) (string, error)
 	List(context.Context) ([]*ent.User, error)
 	Get(context.Context, int) (*ent.User, error)
-	Create(context.Context, string, string, int) (*ent.User, error)
-	Update(context.Context, int, string, string, int) (*ent.User, error)
+	Create(context.Context, string, string, string, int, string) (*ent.User, error)
+	Update(context.Context, int, string, string, string, int, *string) (*ent.User, error)
 	Delete(context.Context, int) error
 }

@@ -16,8 +16,15 @@ func (User) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("name").
 			NotEmpty(),
+		field.String("username").
+			Optional().
+			Nillable().
+			Unique(),
 		field.String("email").
 			Unique(),
+		field.String("password_hash").
+			Default("").
+			Sensitive(),
 		field.Int("age").
 			Positive(),
 	}
