@@ -11,6 +11,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/app"
 	"github.com/umardev500/jnt-ops/internal/config"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
+	"github.com/umardev500/jnt-ops/internal/module/overview"
 	"github.com/umardev500/jnt-ops/internal/module/rbac"
 	"github.com/umardev500/jnt-ops/internal/module/scanner"
 	"github.com/umardev500/jnt-ops/internal/module/user"
@@ -45,7 +46,11 @@ func InitializeApp() (*app.App, error) {
 	scannerService := scanner.NewService(scannerRepository)
 	scannerHandler := scanner.NewHandler(scannerService)
 	scannerModule := scanner.NewModule(scannerHandler)
-	v := provideModules(userModule, rbacModule, scannerModule)
+	overviewRepository := overview.NewRepository(client)
+	overviewService := overview.NewService(overviewRepository)
+	overviewHandler := overview.NewHandler(overviewService)
+	overviewModule := overview.NewModule(overviewHandler)
+	v := provideModules(userModule, rbacModule, scannerModule, overviewModule)
 	appApp, err := app.New(configConfig, client, module, v...)
 	if err != nil {
 		return nil, err

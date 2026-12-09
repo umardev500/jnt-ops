@@ -1,0 +1,19 @@
+@baseUrl = http://localhost:3001
+
+### Log in as the seeded development user
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "developer",
+  "password": "dev-password-change-me"
+}
+
+### Capture the access token
+@accessToken = {{login.response.body.$.access_token}}
+
+### Get dashboard overview
+GET {{baseUrl}}/api/overview
+Accept: application/json
+Authorization: Bearer {{accessToken}}

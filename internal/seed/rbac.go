@@ -51,6 +51,13 @@ var rbacCatalog = []featureSeed{
 			{name: "return", description: "Return scanners"},
 		},
 	},
+	{
+		name:        "dashboard",
+		description: "View dashboard summaries",
+		permissions: []permissionSeed{
+			{name: "read", description: "View the dashboard overview"},
+		},
+	},
 }
 
 const adminRoleName = "admin"

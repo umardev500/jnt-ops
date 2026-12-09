@@ -2,7 +2,11 @@
 
 These requests use the VS Code REST Client extension. Start the API with `go run ./cmd/api` and make sure the configured PostgreSQL database is available. In development, startup creates the Ent schema and seeds the RBAC catalog, a development login, and sample scanners.
 
-Open a `.http` file and select **Send Request** above a request. `hello.http` calls the public health and hello endpoints. `users.http` demonstrates login and user CRUD; `rbac.http` covers roles, permissions, user-role assignment, and feature toggling; `scanners.http` demonstrates scanner registration, status updates, checkout, return, and usage history. Development startup seeds three sample scanners: one available scanner with a completed use history, one in maintenance, and one marked broken. The development login is `developer` / `dev-password-change-me` by default; configure `AUTH_DEV_USER_PASSWORD` to change the password. Send the login request first in each file, and send each create request before its corresponding follow-up requests.
+Open a `.http` file and select **Send Request** above a request. `hello.http` calls the public health and hello endpoints. `overview.http` demonstrates the dashboard summary; `users.http` demonstrates login and user CRUD; `rbac.http` covers roles, permissions, user-role assignment, and feature toggling; `scanners.http` demonstrates scanner registration, status updates, checkout, return, and usage history. Development startup seeds three sample scanners: one available scanner with a completed use history, one in maintenance, and one marked broken. The development login is `developer` / `dev-password-change-me` by default; configure `AUTH_DEV_USER_PASSWORD` to change the password. Send the login request first in each file, and send each create request before its corresponding follow-up requests.
+
+Dashboard endpoint:
+
+- `GET /api/overview` returns user and scanner counts, active and total scanner usage records, and the five most recent scanner transactions. Requires `dashboard.read`.
 
 RBAC endpoints:
 
