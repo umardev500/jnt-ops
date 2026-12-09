@@ -67,6 +67,27 @@ func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, ema
 	return r.Get(ctx, entity.ID)
 }
 
+func (r *repositoryImpl) UpdateProfile(ctx context.Context, id int, input ProfileInput) (*ent.User, error) {
+	entity, err := r.client.User.UpdateOneID(id).
+		SetName(input.Name).
+		SetBio(input.Bio).
+		SetPhone(input.Phone).
+		SetJobTitle(input.JobTitle).
+		Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("update profile for user %d: %w", id, err)
+	}
+	return r.Get(ctx, entity.ID)
+}
+
+func (r *repositoryImpl) SetAvatar(ctx context.Context, id int, avatarURL string) (*ent.User, error) {
+	entity, err := r.client.User.UpdateOneID(id).SetAvatarURL(avatarURL).Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("update avatar for user %d: %w", id, err)
+	}
+	return r.Get(ctx, entity.ID)
+}
+
 func (r *repositoryImpl) Delete(ctx context.Context, id int) error {
 	if err := r.client.User.DeleteOneID(id).Exec(ctx); err != nil {
 		return fmt.Errorf("delete user %d: %w", id, err)

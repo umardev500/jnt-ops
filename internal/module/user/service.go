@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/mail"
 	"strings"
 
@@ -16,11 +17,17 @@ import (
 var ErrInvalidInput = errors.New("invalid user input")
 
 type Service struct {
-	repo Repository
+	repo    Repository
+	uploads AvatarStorage
 }
 
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+type AvatarStorage interface {
+	SaveAvatar(context.Context, int, io.Reader) (string, error)
+	Delete(string) error
+}
+
+func NewService(repo Repository, uploads AvatarStorage) *Service {
+	return &Service{repo: repo, uploads: uploads}
 }
 
 func (s *Service) Hello(ctx context.Context) (string, error) {
@@ -87,6 +94,50 @@ func (s *Service) Update(ctx context.Context, id int, input UserInput) (User, er
 	return toUser(entity), nil
 }
 
+func (s *Service) UpdateProfile(ctx context.Context, id int, input ProfileInput) (User, error) {
+	if id <= 0 {
+		return User{}, fmt.Errorf("%w: id must be a positive integer", ErrInvalidInput)
+	}
+	input.Bio = strings.TrimSpace(input.Bio)
+	input.Name = strings.TrimSpace(input.Name)
+	input.Phone = strings.TrimSpace(input.Phone)
+	input.JobTitle = strings.TrimSpace(input.JobTitle)
+	if input.Name == "" || len(input.Name) > 100 {
+		return User{}, fmt.Errorf("%w: name is required and must be 100 characters or less", ErrInvalidInput)
+	}
+	if len(input.Bio) > 500 || len(input.Phone) > 50 || len(input.JobTitle) > 100 {
+		return User{}, fmt.Errorf("%w: bio must be 500 characters or less, phone 50, and job title 100", ErrInvalidInput)
+	}
+	entity, err := s.repo.UpdateProfile(ctx, id, input)
+	if err != nil {
+		return User{}, fmt.Errorf("update profile for user %d: %w", id, err)
+	}
+	return toUser(entity), nil
+}
+
+func (s *Service) UploadAvatar(ctx context.Context, id int, source io.Reader) (User, error) {
+	if id <= 0 {
+		return User{}, fmt.Errorf("%w: id must be a positive integer", ErrInvalidInput)
+	}
+	current, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return User{}, fmt.Errorf("get user %d before avatar upload: %w", id, err)
+	}
+	avatarURL, err := s.uploads.SaveAvatar(ctx, id, source)
+	if err != nil {
+		return User{}, err
+	}
+	updated, err := s.repo.SetAvatar(ctx, id, avatarURL)
+	if err != nil {
+		_ = s.uploads.Delete(avatarURL)
+		return User{}, fmt.Errorf("save avatar for user %d: %w", id, err)
+	}
+	if current.AvatarURL != nil {
+		_ = s.uploads.Delete(*current.AvatarURL)
+	}
+	return toUser(updated), nil
+}
+
 func (s *Service) Delete(ctx context.Context, id int) error {
 	if id <= 0 {
 		return fmt.Errorf("%w: id must be a positive integer", ErrInvalidInput)
@@ -137,12 +188,16 @@ func toUser(entity *ent.User) User {
 		username = *entity.Username
 	}
 	result := User{
-		ID:       entity.ID,
-		Name:     entity.Name,
-		Username: username,
-		Email:    entity.Email,
-		Age:      entity.Age,
-		Roles:    make([]Role, 0, len(entity.Edges.Roles)),
+		ID:        entity.ID,
+		Name:      entity.Name,
+		Username:  username,
+		Email:     entity.Email,
+		Age:       entity.Age,
+		Bio:       entity.Bio,
+		AvatarURL: entity.AvatarURL,
+		Phone:     entity.Phone,
+		JobTitle:  entity.JobTitle,
+		Roles:     make([]Role, 0, len(entity.Edges.Roles)),
 	}
 	for _, role := range entity.Edges.Roles {
 		result.Roles = append(result.Roles, Role{

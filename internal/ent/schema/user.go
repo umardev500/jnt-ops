@@ -27,6 +27,15 @@ func (User) Fields() []ent.Field {
 			Sensitive(),
 		field.Int("age").
 			Positive(),
+		field.String("bio").
+			Default(""),
+		field.String("avatar_url").
+			Optional().
+			Nillable(),
+		field.String("phone").
+			Default(""),
+		field.String("job_title").
+			Default(""),
 	}
 }
 

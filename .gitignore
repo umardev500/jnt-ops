@@ -33,6 +33,7 @@ Thumbs.db
 # Temporary files
 tmp/
 temp/
+/uploads/
 
 # Certificates & keys
 *.pem

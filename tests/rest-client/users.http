@@ -15,6 +15,35 @@ Content-Type: application/json
 ### Capture the access token for protected requests
 @accessToken = {{login.response.body.$.access_token}}
 
+### Get your own profile
+GET {{baseUrl}}/api/users/me
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Update your own profile
+PUT {{baseUrl}}/api/users/me/profile
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "name": "Operations Team Member",
+  "bio": "Operations team member",
+  "phone": "+1-555-0100",
+  "job_title": "Operations Specialist"
+}
+
+### Upload a profile picture (replace the local path with an image file)
+PUT {{baseUrl}}/api/users/me/avatar
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=RestClientBoundary
+
+--RestClientBoundary
+Content-Disposition: form-data; name="avatar"; filename="profile.png"
+Content-Type: image/png
+
+< ./profile.png
+--RestClientBoundary--
+
 ### List users
 GET {{baseUrl}}/api/users?limit={{pageSize}}
 Accept: application/json

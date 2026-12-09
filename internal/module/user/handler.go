@@ -8,7 +8,9 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
+	"github.com/umardev500/jnt-ops/internal/platform/upload"
 )
 
 type Handler struct {
@@ -21,11 +23,66 @@ func NewHandler(service *Service) *Handler {
 
 func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string) fiber.Handler) {
 	router.Get("/hello", h.Hello)
+	router.Get("/users/me", h.GetOwnProfile)
+	router.Put("/users/me/profile", h.UpdateOwnProfile)
+	router.Put("/users/me/avatar", h.UploadOwnAvatar)
 	router.Get("/users", guard("users", "read"), h.List)
 	router.Get("/users/:id", guard("users", "read"), h.Get)
 	router.Post("/users", guard("users", "create"), h.Create)
 	router.Put("/users/:id", guard("users", "update"), h.Update)
 	router.Delete("/users/:id", guard("users", "delete"), h.Delete)
+}
+
+func (h *Handler) GetOwnProfile(c fiber.Ctx) error {
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	profile, err := h.service.Get(c.Context(), claims.UserID)
+	if err != nil {
+		return userError(err, "failed to get profile")
+	}
+	return c.JSON(profile)
+}
+
+func (h *Handler) UpdateOwnProfile(c fiber.Ctx) error {
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	var input ProfileInput
+	if err := decodeBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	profile, err := h.service.UpdateProfile(c.Context(), claims.UserID, input)
+	if err != nil {
+		return userError(err, "failed to update profile")
+	}
+	return c.JSON(profile)
+}
+
+func (h *Handler) UploadOwnAvatar(c fiber.Ctx) error {
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	fileHeader, err := c.FormFile("avatar")
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "multipart file field 'avatar' is required")
+	}
+	if fileHeader.Size > upload.MaxAvatarSize {
+		return fiber.NewError(fiber.StatusBadRequest, upload.ErrInvalidImage.Error())
+	}
+	file, err := fileHeader.Open()
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "unable to read uploaded avatar")
+	}
+	defer file.Close()
+	profile, err := h.service.UploadAvatar(c.Context(), claims.UserID, file)
+	if err != nil {
+		return userError(err, "failed to upload profile picture")
+	}
+	return c.JSON(profile)
 }
 
 func (h *Handler) Hello(c fiber.Ctx) error {
@@ -116,6 +173,8 @@ func decodeBody(c fiber.Ctx, destination any) error {
 func userError(err error, message string) error {
 	switch {
 	case errors.Is(err, ErrInvalidInput):
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, upload.ErrInvalidImage):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	case ent.IsNotFound(err):
 		return fiber.NewError(fiber.StatusNotFound, "user not found")

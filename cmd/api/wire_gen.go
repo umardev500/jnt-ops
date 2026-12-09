@@ -16,6 +16,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/module/scanner"
 	"github.com/umardev500/jnt-ops/internal/module/user"
 	"github.com/umardev500/jnt-ops/internal/platform/database"
+	"github.com/umardev500/jnt-ops/internal/platform/upload"
 )
 
 // Injectors from wire.go:
@@ -37,7 +38,8 @@ func InitializeApp() (*app.App, error) {
 	handler := auth.NewHandler(authService)
 	module := auth.NewModule(handler)
 	userRepository := user.NewRepository(client)
-	userService := user.NewService(userRepository)
+	uploadService := upload.NewService()
+	userService := user.NewService(userRepository, uploadService)
 	userHandler := user.NewHandler(userService)
 	userModule := user.NewModule(userHandler)
 	rbacHandler := rbac.NewHandler(service)
