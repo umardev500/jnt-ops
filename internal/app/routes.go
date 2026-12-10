@@ -17,6 +17,7 @@ func (a *App) RegisterRoutes() {
 	api := a.Server.Group("/api")
 	a.auth.RegisterPublicRoutes(api)
 	protected := api.Group("", a.auth.Middleware())
+	protected.Use(a.audit.Middleware())
 
 	for _, module := range a.modules {
 		module.RegisterRoutes(protected, a.auth.Guard)

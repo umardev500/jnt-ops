@@ -7,6 +7,7 @@ import (
 	"github.com/google/wire"
 	"github.com/umardev500/jnt-ops/internal/app"
 	"github.com/umardev500/jnt-ops/internal/config"
+	"github.com/umardev500/jnt-ops/internal/module/audit"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/module/overview"
 	"github.com/umardev500/jnt-ops/internal/module/rbac"
@@ -26,6 +27,7 @@ func InitializeApp() (*app.App, error) {
 		appSet,
 
 		auth.ProviderSet,
+		audit.ProviderSet,
 		overview.ProviderSet,
 		rbac.ProviderSet,
 		scanner.ProviderSet,

@@ -10,6 +10,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/config"
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/module"
+	"github.com/umardev500/jnt-ops/internal/module/audit"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/seed"
 )
@@ -19,12 +20,13 @@ type App struct {
 	DB      *ent.Client
 	Server  *fiber.App
 	auth    *auth.Module
+	audit   *audit.Service
 	modules []module.Module
 }
 
 const schemaCreationTimeout = 30 * time.Second
 
-func New(cfg *config.Config, db *ent.Client, authModule *auth.Module, modules ...module.Module) (*App, error) {
+func New(cfg *config.Config, db *ent.Client, authModule *auth.Module, auditService *audit.Service, modules ...module.Module) (*App, error) {
 	server := fiber.New(fiber.Config{
 		AppName: cfg.App.Name,
 	})
@@ -34,6 +36,7 @@ func New(cfg *config.Config, db *ent.Client, authModule *auth.Module, modules ..
 		DB:      db,
 		Server:  server,
 		auth:    authModule,
+		audit:   auditService,
 		modules: modules,
 	}
 

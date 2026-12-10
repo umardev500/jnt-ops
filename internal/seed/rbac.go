@@ -58,6 +58,13 @@ var rbacCatalog = []featureSeed{
 			{name: "read", description: "View the dashboard overview"},
 		},
 	},
+	{
+		name:        "audit",
+		description: "Review system audit events",
+		permissions: []permissionSeed{
+			{name: "read", description: "View audit logs"},
+		},
+	},
 }
 
 const adminRoleName = "admin"

@@ -10,6 +10,7 @@ import (
 	"github.com/google/wire"
 	"github.com/umardev500/jnt-ops/internal/app"
 	"github.com/umardev500/jnt-ops/internal/config"
+	"github.com/umardev500/jnt-ops/internal/module/audit"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/module/overview"
 	"github.com/umardev500/jnt-ops/internal/module/rbac"
@@ -37,6 +38,8 @@ func InitializeApp() (*app.App, error) {
 	authService := auth.NewService(repository, service, authConfig)
 	handler := auth.NewHandler(authService)
 	module := auth.NewModule(handler)
+	auditRepository := audit.NewRepository(client)
+	auditService := audit.NewService(auditRepository)
 	userRepository := user.NewRepository(client)
 	uploadService := upload.NewService()
 	userService := user.NewService(userRepository, uploadService)
@@ -52,8 +55,10 @@ func InitializeApp() (*app.App, error) {
 	overviewService := overview.NewService(overviewRepository)
 	overviewHandler := overview.NewHandler(overviewService)
 	overviewModule := overview.NewModule(overviewHandler)
-	v := provideModules(userModule, rbacModule, scannerModule, overviewModule)
-	appApp, err := app.New(configConfig, client, module, v...)
+	auditHandler := audit.NewHandler(auditService)
+	auditModule := audit.NewModule(auditHandler)
+	v := provideModules(userModule, rbacModule, scannerModule, overviewModule, auditModule)
+	appApp, err := app.New(configConfig, client, module, auditService, v...)
 	if err != nil {
 		return nil, err
 	}
