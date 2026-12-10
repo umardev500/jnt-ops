@@ -18,7 +18,7 @@ Content-Type: application/json
 @accessToken = {{login.response.body.$.access_token}}
 
 ### List features and permissions
-GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&q=scanner&enabled=true
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -32,7 +32,7 @@ Authorization: Bearer {{accessToken}}
 }
 
 ### List roles and permissions
-GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

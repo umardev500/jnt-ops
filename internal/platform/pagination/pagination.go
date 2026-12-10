@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 const (
@@ -15,6 +16,15 @@ const (
 type Params struct {
 	Limit    int
 	BeforeID int
+	Search   string
+}
+
+func ParseSearch(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if len(value) > 100 {
+		return "", fmt.Errorf("q must be 100 characters or fewer")
+	}
+	return value, nil
 }
 
 type Info struct {

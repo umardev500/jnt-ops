@@ -34,8 +34,11 @@ func (s *Service) Hello(ctx context.Context) (string, error) {
 	return s.repo.Hello(ctx)
 }
 
-func (s *Service) List(ctx context.Context, page pagination.Params) (pagination.Page[User], error) {
-	entities, err := s.repo.List(ctx, page)
+func (s *Service) List(ctx context.Context, page pagination.Params, filters ListFilters) (pagination.Page[User], error) {
+	if filters.RoleID < 0 {
+		return pagination.Page[User]{}, fmt.Errorf("%w: role id cannot be negative", ErrInvalidInput)
+	}
+	entities, err := s.repo.List(ctx, page, filters)
 	if err != nil {
 		return pagination.Page[User]{}, fmt.Errorf("list users: %w", err)
 	}

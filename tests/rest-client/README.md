@@ -10,6 +10,8 @@ Dashboard endpoint:
 
 RBAC endpoints:
 
+- `GET /api/rbac/features?q=...&enabled=true|false` searches feature names/descriptions and filters by feature state.
+- `GET /api/rbac/roles?q=...` searches role names and descriptions.
 - `GET /api/rbac/features`
 - `PATCH /api/rbac/features/:id` with `{"enabled":false}` or `{"enabled":true}`
 - `GET /api/rbac/roles`
@@ -27,12 +29,15 @@ Authentication endpoint:
 Pagination:
 
 - Collection endpoints accept `limit` and `cursor` query parameters. The default limit is 20 and the maximum is 100.
+- Collection endpoints accept case-insensitive substring search through `q` (up to 100 characters). Search and filters are applied before pagination; pass the returned cursor unchanged while keeping the same search and filter parameters.
 - Responses use `{"items":[...],"pagination":{"limit":20,"next_cursor":"...","has_more":true}}`.
 - Results are newest-first. When `has_more` is true, pass `next_cursor` unchanged as the next request's `cursor`; continue until `has_more` is false.
 - This contract is shared from `internal/platform/pagination` and should be used by new collection endpoints.
 
 Scanner endpoints:
 
+- `GET /api/scanners?q=...&status=...` searches asset tag, name, model, and serial number; `status` accepts `available`, `in_use`, `maintenance`, or `broken`.
+- `GET /api/scanners/:id/history?q=...&user_id=...&active=true|false` searches by borrower name/username and filters by borrower or active checkout state.
 - `GET /api/scanners` and `GET /api/scanners/:id` show scanner details, current user, and last user.
 - `POST /api/scanners` registers a scanner with a unique asset tag and optional serial number.
 - `PUT /api/scanners/:id` updates scanner details; `PATCH /api/scanners/:id/status` sets `available`, `maintenance`, or `broken`.
@@ -42,6 +47,7 @@ Scanner endpoints:
 
 User endpoints:
 
+- `GET /api/users?q=...&role_id=...` searches name, username, email, phone, and job title, and can filter by assigned role.
 - `GET /api/users`
 - `GET /api/users/:id`
 - `POST /api/users`

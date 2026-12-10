@@ -15,7 +15,7 @@ Content-Type: application/json
 @accessToken = {{login.response.body.$.access_token}}
 
 ### List scanners
-GET {{baseUrl}}/api/scanners?limit={{pageSize}}
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&q=warehouse&status=available
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -46,7 +46,7 @@ POST {{baseUrl}}/api/scanners/{{scannerId}}/checkout
 Authorization: Bearer {{accessToken}}
 
 ### View complete checkout and return history
-GET {{baseUrl}}/api/scanners/{{scannerId}}/history?limit={{pageSize}}
+GET {{baseUrl}}/api/scanners/{{scannerId}}/history?limit={{pageSize}}&active=false
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

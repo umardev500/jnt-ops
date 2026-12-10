@@ -13,6 +13,15 @@ type StatusInput struct {
 	Status string `json:"status"`
 }
 
+type ListFilters struct {
+	Status string
+}
+
+type HistoryFilters struct {
+	UserID int
+	Active *bool
+}
+
 type UserSummary struct {
 	ID       int    `json:"id"`
 	Name     string `json:"name"`

@@ -38,7 +38,19 @@ func (h *Handler) ListFeatures(c fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	features, err := h.service.ListFeatures(c.Context(), page)
+	page.Search, err = pagination.ParseSearch(c.Query("q"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	var enabled *bool
+	if value := c.Query("enabled"); value != "" {
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "enabled must be true or false")
+		}
+		enabled = &parsed
+	}
+	features, err := h.service.ListFeatures(c.Context(), page, enabled)
 	if err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, "failed to list RBAC features")
 	}
@@ -70,6 +82,10 @@ func (h *Handler) SetFeatureEnabled(c fiber.Ctx) error {
 
 func (h *Handler) ListRoles(c fiber.Ctx) error {
 	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	page.Search, err = pagination.ParseSearch(c.Query("q"))
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}

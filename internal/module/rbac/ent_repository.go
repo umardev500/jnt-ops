@@ -21,8 +21,17 @@ func NewRepository(client *ent.Client) Repository {
 	return &entRepository{client: client}
 }
 
-func (r *entRepository) ListFeatures(ctx context.Context, page pagination.Params) ([]*ent.Feature, error) {
+func (r *entRepository) ListFeatures(ctx context.Context, page pagination.Params, enabled *bool) ([]*ent.Feature, error) {
 	query := r.client.Feature.Query().WithPermissions()
+	if page.Search != "" {
+		query.Where(feature.Or(
+			feature.NameContainsFold(page.Search),
+			feature.DescriptionContainsFold(page.Search),
+		))
+	}
+	if enabled != nil {
+		query.Where(feature.EnabledEQ(*enabled))
+	}
 	if page.BeforeID > 0 {
 		query.Where(feature.IDLT(page.BeforeID))
 	}
@@ -31,6 +40,12 @@ func (r *entRepository) ListFeatures(ctx context.Context, page pagination.Params
 
 func (r *entRepository) ListRoles(ctx context.Context, page pagination.Params) ([]*ent.Role, error) {
 	query := r.client.Role.Query().WithPermissions()
+	if page.Search != "" {
+		query.Where(role.Or(
+			role.NameContainsFold(page.Search),
+			role.DescriptionContainsFold(page.Search),
+		))
+	}
 	if page.BeforeID > 0 {
 		query.Where(role.IDLT(page.BeforeID))
 	}

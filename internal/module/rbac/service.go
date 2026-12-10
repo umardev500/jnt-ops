@@ -24,8 +24,8 @@ func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
 }
 
-func (s *Service) ListFeatures(ctx context.Context, page pagination.Params) (pagination.Page[Feature], error) {
-	features, err := s.repository.ListFeatures(ctx, page)
+func (s *Service) ListFeatures(ctx context.Context, page pagination.Params, enabled *bool) (pagination.Page[Feature], error) {
+	features, err := s.repository.ListFeatures(ctx, page, enabled)
 	if err != nil {
 		return pagination.Page[Feature]{}, fmt.Errorf("list RBAC features: %w", err)
 	}

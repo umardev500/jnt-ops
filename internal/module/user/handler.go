@@ -98,7 +98,18 @@ func (h *Handler) List(c fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	users, err := h.service.List(c.Context(), page)
+	page.Search, err = pagination.ParseSearch(c.Query("q"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	filters := ListFilters{}
+	if value := c.Query("role_id"); value != "" {
+		filters.RoleID, err = strconv.Atoi(value)
+		if err != nil || filters.RoleID <= 0 {
+			return fiber.NewError(fiber.StatusBadRequest, "role_id must be a positive integer")
+		}
+	}
+	users, err := h.service.List(c.Context(), page, filters)
 	if err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, "failed to list users")
 	}

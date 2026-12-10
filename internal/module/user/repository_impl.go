@@ -6,6 +6,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/ent/role"
 	"github.com/umardev500/jnt-ops/internal/ent/user"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
@@ -25,8 +26,20 @@ func (r *repositoryImpl) Hello(ctx context.Context) (string, error) {
 	return "Hello, world!", nil
 }
 
-func (r *repositoryImpl) List(ctx context.Context, page pagination.Params) ([]*ent.User, error) {
+func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filters ListFilters) ([]*ent.User, error) {
 	query := r.client.User.Query().WithRoles()
+	if page.Search != "" {
+		query.Where(user.Or(
+			user.NameContainsFold(page.Search),
+			user.UsernameContainsFold(page.Search),
+			user.EmailContainsFold(page.Search),
+			user.PhoneContainsFold(page.Search),
+			user.JobTitleContainsFold(page.Search),
+		))
+	}
+	if filters.RoleID > 0 {
+		query.Where(user.HasRolesWith(role.ID(filters.RoleID)))
+	}
 	if page.BeforeID > 0 {
 		query.Where(user.IDLT(page.BeforeID))
 	}

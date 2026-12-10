@@ -15,6 +15,10 @@ type ProfileInput struct {
 	JobTitle string `json:"job_title"`
 }
 
+type ListFilters struct {
+	RoleID int
+}
+
 type Role struct {
 	ID          int    `json:"id"`
 	Name        string `json:"name"`

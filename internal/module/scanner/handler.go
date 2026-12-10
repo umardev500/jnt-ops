@@ -39,7 +39,12 @@ func (h *Handler) List(c fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	items, err := h.service.List(c.Context(), page)
+	page.Search, err = pagination.ParseSearch(c.Query("q"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	filters := ListFilters{Status: c.Query("status")}
+	items, err := h.service.List(c.Context(), page, filters)
 	if err != nil {
 		return scannerError(err, "failed to list scanners")
 	}
@@ -122,7 +127,25 @@ func (h *Handler) History(c fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	items, err := h.service.History(c.Context(), id, page)
+	page.Search, err = pagination.ParseSearch(c.Query("q"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	filters := HistoryFilters{}
+	if value := c.Query("user_id"); value != "" {
+		filters.UserID, err = parseScannerID(value)
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "user_id must be a positive integer")
+		}
+	}
+	if value := c.Query("active"); value != "" {
+		active, parseErr := strconv.ParseBool(value)
+		if parseErr != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "active must be true or false")
+		}
+		filters.Active = &active
+	}
+	items, err := h.service.History(c.Context(), id, page, filters)
 	if err != nil {
 		return scannerError(err, "failed to get scanner history")
 	}

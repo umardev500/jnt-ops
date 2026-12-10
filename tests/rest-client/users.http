@@ -1,5 +1,6 @@
 @baseUrl = http://localhost:3001
 @seedUserId = 1
+@seedRoleId = 1
 @pageSize = 20
 
 ### Log in as the seeded development user
@@ -45,7 +46,12 @@ Content-Type: image/png
 --RestClientBoundary--
 
 ### List users
-GET {{baseUrl}}/api/users?limit={{pageSize}}
+GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Filter users by an assigned role
+GET {{baseUrl}}/api/users?limit={{pageSize}}&role_id={{seedRoleId}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

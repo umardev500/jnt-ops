@@ -10,6 +10,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/ent/scanner"
 	"github.com/umardev500/jnt-ops/internal/ent/scannertransaction"
+	userent "github.com/umardev500/jnt-ops/internal/ent/user"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
@@ -28,11 +29,22 @@ func NewRepository(client *ent.Client) Repository {
 	return &entRepository{client: client}
 }
 
-func (r *entRepository) List(ctx context.Context, page pagination.Params) ([]*ent.Scanner, error) {
+func (r *entRepository) List(ctx context.Context, page pagination.Params, filters ListFilters) ([]*ent.Scanner, error) {
 	query := r.client.Scanner.Query().
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
 			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
 		})
+	if page.Search != "" {
+		query.Where(scanner.Or(
+			scanner.AssetTagContainsFold(page.Search),
+			scanner.NameContainsFold(page.Search),
+			scanner.ModelContainsFold(page.Search),
+			scanner.SerialNumberContainsFold(page.Search),
+		))
+	}
+	if filters.Status != "" {
+		query.Where(scanner.StatusEQ(scanner.Status(filters.Status)))
+	}
 	if page.BeforeID > 0 {
 		query.Where(scanner.IDLT(page.BeforeID))
 	}
@@ -127,11 +139,27 @@ func (r *entRepository) Delete(ctx context.Context, id int) error {
 	return nil
 }
 
-func (r *entRepository) History(ctx context.Context, id int, page pagination.Params) ([]*ent.ScannerTransaction, error) {
+func (r *entRepository) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) ([]*ent.ScannerTransaction, error) {
 	if _, err := r.client.Scanner.Query().Where(scanner.ID(id)).Only(ctx); err != nil {
 		return nil, fmt.Errorf("find scanner %d: %w", id, err)
 	}
 	query := r.client.ScannerTransaction.Query().Where(scannertransaction.HasScannerWith(scanner.ID(id)))
+	if page.Search != "" {
+		query.Where(scannertransaction.HasUserWith(userent.Or(
+			userent.NameContainsFold(page.Search),
+			userent.UsernameContainsFold(page.Search),
+		)))
+	}
+	if filters.UserID > 0 {
+		query.Where(scannertransaction.HasUserWith(userent.ID(filters.UserID)))
+	}
+	if filters.Active != nil {
+		if *filters.Active {
+			query.Where(scannertransaction.ReturnedAtIsNil())
+		} else {
+			query.Where(scannertransaction.ReturnedAtNotNil())
+		}
+	}
 	if page.BeforeID > 0 {
 		query.Where(scannertransaction.IDLT(page.BeforeID))
 	}
