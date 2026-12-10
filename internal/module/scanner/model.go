@@ -22,6 +22,22 @@ type HistoryFilters struct {
 	Active *bool
 }
 
+type MaintenanceReportInput struct {
+	Issue string `json:"issue"`
+}
+
+type MaintenanceUpdateInput struct {
+	Status          *string `json:"status,omitempty"`
+	Diagnosis       *string `json:"diagnosis,omitempty"`
+	RepairNotes     *string `json:"repair_notes,omitempty"`
+	ServiceProvider *string `json:"service_provider,omitempty"`
+	CostCents       *int    `json:"cost_cents,omitempty"`
+}
+
+type MaintenanceFilters struct {
+	Status string
+}
+
 type UserSummary struct {
 	ID       int    `json:"id"`
 	Name     string `json:"name"`
@@ -47,4 +63,21 @@ type UsageTransaction struct {
 	User         UserSummary `json:"user"`
 	CheckedOutAt time.Time   `json:"checked_out_at"`
 	ReturnedAt   *time.Time  `json:"returned_at,omitempty"`
+}
+
+type MaintenanceRecord struct {
+	ID              int        `json:"id"`
+	ScannerID       int        `json:"scanner_id"`
+	AssetTag        string     `json:"asset_tag"`
+	ScannerName     string     `json:"scanner_name"`
+	ReportedByID    int        `json:"reported_by_id"`
+	Issue           string     `json:"issue"`
+	Status          string     `json:"status"`
+	Diagnosis       string     `json:"diagnosis,omitempty"`
+	RepairNotes     string     `json:"repair_notes,omitempty"`
+	ServiceProvider string     `json:"service_provider,omitempty"`
+	CostCents       *int       `json:"cost_cents,omitempty"`
+	ReportedAt      time.Time  `json:"reported_at"`
+	StartedAt       *time.Time `json:"started_at,omitempty"`
+	CompletedAt     *time.Time `json:"completed_at,omitempty"`
 }

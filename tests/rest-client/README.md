@@ -42,10 +42,13 @@ Pagination:
 Scanner endpoints:
 
 - `GET /api/scanners?q=...&status=...` searches asset tag, name, model, and serial number; `status` accepts `available`, `in_use`, `maintenance`, or `broken`.
+- `POST /api/scanners/:id/maintenance` reports an issue, records the reporter, and atomically marks the scanner `maintenance`. Requires `scanners.maintenance`.
+- `GET /api/maintenance?status=reported|in_progress|completed` lists the maintenance queue; `GET /api/scanners/:id/maintenance` shows a scanner's maintenance history. Both support `q`, pagination, and `scanners.read`.
+- `PATCH /api/scanners/:id/maintenance/:maintenanceId` records `diagnosis`, `repair_notes`, `service_provider`, and `cost_cents`; move status from `reported` to `in_progress`, then to `completed`. Completion requires repair notes and returns the scanner to `available`.
 - `GET /api/scanners/:id/history?q=...&user_id=...&active=true|false` searches by borrower name/username and filters by borrower or active checkout state.
 - `GET /api/scanners` and `GET /api/scanners/:id` show scanner details, current user, and last user.
 - `POST /api/scanners` registers a scanner with a unique asset tag and optional serial number.
-- `PUT /api/scanners/:id` updates scanner details; `PATCH /api/scanners/:id/status` sets `available`, `maintenance`, or `broken`.
+- `PUT /api/scanners/:id` updates scanner details; `PATCH /api/scanners/:id/status` sets `available` or `broken`. Use the maintenance workflow to set a scanner to `maintenance` and return it to service.
 - `POST /api/scanners/:id/checkout` checks out a scanner to the authenticated user; `POST /api/scanners/:id/return` returns it. Only the current borrower can return it.
 - `GET /api/scanners/:id/history` lists all checkout and return records in newest-first order.
 - `DELETE /api/scanners/:id` removes a scanner only if it has no usage history.

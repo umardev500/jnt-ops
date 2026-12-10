@@ -22,16 +22,88 @@ func NewHandler(service *Service) *Handler {
 }
 
 func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
+	router.Get("/maintenance", guard("scanners", "read"), h.ListMaintenanceQueue)
 	scanners := router.Group("/scanners")
 	scanners.Get("", guard("scanners", "read"), h.List)
 	scanners.Post("", guard("scanners", "create"), h.Create)
 	scanners.Get("/:id/history", guard("scanners", "read"), h.History)
+	scanners.Get("/:id/maintenance", guard("scanners", "read"), h.ListScannerMaintenance)
+	scanners.Post("/:id/maintenance", guard("scanners", "maintenance"), h.ReportMaintenance)
+	scanners.Patch("/:id/maintenance/:maintenanceId", guard("scanners", "maintenance"), h.UpdateMaintenance)
 	scanners.Post("/:id/checkout", guard("scanners", "checkout"), h.Checkout)
 	scanners.Post("/:id/return", guard("scanners", "return"), h.Return)
 	scanners.Get("/:id", guard("scanners", "read"), h.Get)
 	scanners.Put("/:id", guard("scanners", "update"), h.Update)
 	scanners.Patch("/:id/status", guard("scanners", "update"), h.SetStatus)
 	scanners.Delete("/:id", guard("scanners", "delete"), h.Delete)
+}
+
+func (h *Handler) ListMaintenanceQueue(c fiber.Ctx) error {
+	return h.listMaintenance(c, 0)
+}
+
+func (h *Handler) ListScannerMaintenance(c fiber.Ctx) error {
+	scannerID, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	return h.listMaintenance(c, scannerID)
+}
+
+func (h *Handler) listMaintenance(c fiber.Ctx, scannerID int) error {
+	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	page.Search, err = pagination.ParseSearch(c.Query("q"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	items, err := h.service.ListMaintenance(c.Context(), page, scannerID, MaintenanceFilters{Status: c.Query("status")})
+	if err != nil {
+		return scannerError(err, "failed to list scanner maintenance")
+	}
+	return c.JSON(items)
+}
+
+func (h *Handler) ReportMaintenance(c fiber.Ctx) error {
+	scannerID, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	var input MaintenanceReportInput
+	if err := decodeScannerBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	item, err := h.service.ReportMaintenance(c.Context(), scannerID, claims.UserID, input)
+	if err != nil {
+		return scannerError(err, "failed to report scanner maintenance")
+	}
+	return c.Status(fiber.StatusCreated).JSON(item)
+}
+
+func (h *Handler) UpdateMaintenance(c fiber.Ctx) error {
+	scannerID, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	recordID, err := parseScannerID(c.Params("maintenanceId"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "maintenance id must be a positive integer")
+	}
+	var input MaintenanceUpdateInput
+	if err := decodeScannerBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	item, err := h.service.UpdateMaintenance(c.Context(), scannerID, recordID, input)
+	if err != nil {
+		return scannerError(err, "failed to update scanner maintenance")
+	}
+	return c.JSON(item)
 }
 
 func (h *Handler) List(c fiber.Ctx) error {
@@ -203,10 +275,10 @@ func scannerError(err error, message string) error {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	case errors.Is(err, ErrCheckoutOwnerMismatch):
 		return fiber.NewError(fiber.StatusForbidden, "scanner is checked out by another user")
-	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNotCheckedOut), errors.Is(err, ErrHasHistory):
+	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNotCheckedOut), errors.Is(err, ErrHasHistory), errors.Is(err, ErrActiveMaintenance), errors.Is(err, ErrMaintenanceTransition):
 		return fiber.NewError(fiber.StatusConflict, err.Error())
 	case ent.IsNotFound(err):
-		return fiber.NewError(fiber.StatusNotFound, "scanner not found")
+		return fiber.NewError(fiber.StatusNotFound, "scanner or maintenance record not found")
 	case ent.IsConstraintError(err):
 		return fiber.NewError(fiber.StatusConflict, "asset tag or serial number already exists")
 	default:

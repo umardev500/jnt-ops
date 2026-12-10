@@ -7,6 +7,7 @@ import (
 
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/ent/scanner"
+	"github.com/umardev500/jnt-ops/internal/ent/scannermaintenance"
 	"github.com/umardev500/jnt-ops/internal/ent/scannertransaction"
 	"github.com/umardev500/jnt-ops/internal/ent/user"
 )
@@ -66,6 +67,23 @@ func SeedDevelopmentScanners(ctx context.Context, client *ent.Client) error {
 			return err
 		}
 		if !spec.withHistory {
+			if spec.status == scanner.StatusMaintenance {
+				hasMaintenance, err := tx.Client().ScannerMaintenance.Query().Where(
+					scannermaintenance.HasScannerWith(scanner.ID(device.ID)),
+				).Exist(ctx)
+				if err != nil {
+					return fmt.Errorf("check scanner seed maintenance for %s: %w", spec.assetTag, err)
+				}
+				if !hasMaintenance {
+					if _, err := tx.Client().ScannerMaintenance.Create().
+						SetScanner(device).
+						SetReportedByID(developmentUser.ID).
+						SetIssue("Demo maintenance request: inspect the scanner before returning it to service").
+						Save(ctx); err != nil {
+						return fmt.Errorf("create scanner seed maintenance for %s: %w", spec.assetTag, err)
+					}
+				}
+			}
 			continue
 		}
 		hasHistory, err := tx.Client().ScannerTransaction.Query().

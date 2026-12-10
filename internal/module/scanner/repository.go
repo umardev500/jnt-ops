@@ -17,4 +17,7 @@ type Repository interface {
 	History(context.Context, int, pagination.Params, HistoryFilters) ([]*ent.ScannerTransaction, error)
 	Checkout(context.Context, int, int) (*ent.ScannerTransaction, error)
 	Return(context.Context, int, int) (*ent.ScannerTransaction, error)
+	ListMaintenance(context.Context, pagination.Params, int, MaintenanceFilters) ([]*ent.ScannerMaintenance, error)
+	ReportMaintenance(context.Context, int, int, string) (*ent.ScannerMaintenance, error)
+	UpdateMaintenance(context.Context, int, int, MaintenanceUpdateInput) (*ent.ScannerMaintenance, error)
 }

@@ -49,6 +49,7 @@ var rbacCatalog = []featureSeed{
 			{name: "delete", description: "Remove unused scanners"},
 			{name: "checkout", description: "Check out scanners"},
 			{name: "return", description: "Return scanners"},
+			{name: "maintenance", description: "Report and manage scanner repairs"},
 		},
 	},
 	{

@@ -38,6 +38,84 @@ func (s *Service) List(ctx context.Context, page pagination.Params, filters List
 	return pagination.Build(result, page.Limit, func(scanner Scanner) int { return scanner.ID }), nil
 }
 
+func (s *Service) ListMaintenance(ctx context.Context, page pagination.Params, scannerID int, filters MaintenanceFilters) (pagination.Page[MaintenanceRecord], error) {
+	if scannerID < 0 {
+		return pagination.Page[MaintenanceRecord]{}, fmt.Errorf("%w: scanner id cannot be negative", ErrInvalidInput)
+	}
+	filters.Status = strings.TrimSpace(filters.Status)
+	switch filters.Status {
+	case "", "reported", "in_progress", "completed":
+	default:
+		return pagination.Page[MaintenanceRecord]{}, fmt.Errorf("%w: invalid maintenance status filter", ErrInvalidInput)
+	}
+	entities, err := s.repository.ListMaintenance(ctx, page, scannerID, filters)
+	if err != nil {
+		return pagination.Page[MaintenanceRecord]{}, fmt.Errorf("list scanner maintenance: %w", err)
+	}
+	items := make([]MaintenanceRecord, 0, len(entities))
+	for _, entity := range entities {
+		items = append(items, toMaintenanceRecord(entity))
+	}
+	return pagination.Build(items, page.Limit, func(item MaintenanceRecord) int { return item.ID }), nil
+}
+
+func (s *Service) ReportMaintenance(ctx context.Context, scannerID, reporterID int, input MaintenanceReportInput) (MaintenanceRecord, error) {
+	input.Issue = strings.TrimSpace(input.Issue)
+	if scannerID <= 0 || reporterID <= 0 || input.Issue == "" || len(input.Issue) > 2000 {
+		return MaintenanceRecord{}, fmt.Errorf("%w: scanner, reporter, and an issue of at most 2000 characters are required", ErrInvalidInput)
+	}
+	entity, err := s.repository.ReportMaintenance(ctx, scannerID, reporterID, input.Issue)
+	if err != nil {
+		return MaintenanceRecord{}, fmt.Errorf("report scanner %d maintenance: %w", scannerID, err)
+	}
+	return toMaintenanceRecord(entity), nil
+}
+
+func (s *Service) UpdateMaintenance(ctx context.Context, scannerID, recordID int, input MaintenanceUpdateInput) (MaintenanceRecord, error) {
+	if scannerID <= 0 || recordID <= 0 {
+		return MaintenanceRecord{}, fmt.Errorf("%w: scanner and maintenance record ids must be positive", ErrInvalidInput)
+	}
+	if input.Status == nil && input.Diagnosis == nil && input.RepairNotes == nil && input.ServiceProvider == nil && input.CostCents == nil {
+		return MaintenanceRecord{}, fmt.Errorf("%w: provide at least one maintenance field to update", ErrInvalidInput)
+	}
+	if input.Status != nil {
+		status := strings.TrimSpace(*input.Status)
+		if status != "in_progress" && status != "completed" {
+			return MaintenanceRecord{}, fmt.Errorf("%w: status must be in_progress or completed", ErrInvalidInput)
+		}
+		input.Status = &status
+	}
+	if input.Diagnosis != nil {
+		value := strings.TrimSpace(*input.Diagnosis)
+		if len(value) > 2000 {
+			return MaintenanceRecord{}, fmt.Errorf("%w: diagnosis must be 2000 characters or fewer", ErrInvalidInput)
+		}
+		input.Diagnosis = &value
+	}
+	if input.RepairNotes != nil {
+		value := strings.TrimSpace(*input.RepairNotes)
+		if len(value) > 4000 {
+			return MaintenanceRecord{}, fmt.Errorf("%w: repair notes must be 4000 characters or fewer", ErrInvalidInput)
+		}
+		input.RepairNotes = &value
+	}
+	if input.ServiceProvider != nil {
+		value := strings.TrimSpace(*input.ServiceProvider)
+		if len(value) > 200 {
+			return MaintenanceRecord{}, fmt.Errorf("%w: service provider must be 200 characters or fewer", ErrInvalidInput)
+		}
+		input.ServiceProvider = &value
+	}
+	if input.CostCents != nil && *input.CostCents < 0 {
+		return MaintenanceRecord{}, fmt.Errorf("%w: cost_cents cannot be negative", ErrInvalidInput)
+	}
+	entity, err := s.repository.UpdateMaintenance(ctx, scannerID, recordID, input)
+	if err != nil {
+		return MaintenanceRecord{}, fmt.Errorf("update scanner maintenance record %d: %w", recordID, err)
+	}
+	return toMaintenanceRecord(entity), nil
+}
+
 func (s *Service) Get(ctx context.Context, id int) (Scanner, error) {
 	if id <= 0 {
 		return Scanner{}, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
@@ -80,9 +158,9 @@ func (s *Service) SetStatus(ctx context.Context, id int, status string) (Scanner
 	}
 	status = strings.TrimSpace(status)
 	switch status {
-	case "available", "maintenance", "broken":
+	case "available", "broken":
 	default:
-		return Scanner{}, fmt.Errorf("%w: status must be available, maintenance, or broken", ErrInvalidInput)
+		return Scanner{}, fmt.Errorf("%w: status must be available or broken; report a maintenance request to set maintenance", ErrInvalidInput)
 	}
 	entity, err := s.repository.SetStatus(ctx, id, status)
 	if err != nil {
@@ -194,6 +272,28 @@ func toUsageTransaction(entity *ent.ScannerTransaction) UsageTransaction {
 	if device, err := entity.Edges.ScannerOrErr(); err == nil {
 		result.ScannerID = device.ID
 		result.AssetTag = device.AssetTag
+	}
+	return result
+}
+
+func toMaintenanceRecord(entity *ent.ScannerMaintenance) MaintenanceRecord {
+	result := MaintenanceRecord{
+		ID:              entity.ID,
+		ReportedByID:    entity.ReportedByID,
+		Issue:           entity.Issue,
+		Status:          string(entity.Status),
+		Diagnosis:       entity.Diagnosis,
+		RepairNotes:     entity.RepairNotes,
+		ServiceProvider: entity.ServiceProvider,
+		CostCents:       entity.CostCents,
+		ReportedAt:      entity.ReportedAt,
+		StartedAt:       entity.StartedAt,
+		CompletedAt:     entity.CompletedAt,
+	}
+	if scanner, err := entity.Edges.ScannerOrErr(); err == nil {
+		result.ScannerID = scanner.ID
+		result.AssetTag = scanner.AssetTag
+		result.ScannerName = scanner.Name
 	}
 	return result
 }

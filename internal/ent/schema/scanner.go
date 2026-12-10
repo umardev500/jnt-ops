@@ -26,5 +26,6 @@ func (Scanner) Fields() []ent.Field {
 func (Scanner) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("transactions", ScannerTransaction.Type),
+		edge.To("maintenance_records", ScannerMaintenance.Type),
 	}
 }

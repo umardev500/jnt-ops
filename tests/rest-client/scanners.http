@@ -54,22 +54,58 @@ Authorization: Bearer {{accessToken}}
 POST {{baseUrl}}/api/scanners/{{scannerId}}/return
 Authorization: Bearer {{accessToken}}
 
-### Mark scanner for maintenance after it has been returned
-PATCH {{baseUrl}}/api/scanners/{{scannerId}}/status
+### Report an issue after the scanner has been returned
+# @name reportMaintenance
+POST {{baseUrl}}/api/scanners/{{scannerId}}/maintenance
 Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
-  "status": "maintenance"
+	"issue": "Scanner screen intermittently freezes during operation"
 }
 
-### Mark scanner available again after maintenance
+### Capture the maintenance request ID
+@maintenanceId = {{reportMaintenance.response.body.$.id}}
+
+### View the active maintenance queue
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&status=reported
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Start repair and record diagnosis
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+	"status": "in_progress",
+	"diagnosis": "Loose display connector",
+	"service_provider": "Internal IT"
+}
+
+### Record repair and return the scanner to available status
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+	"status": "completed",
+	"repair_notes": "Reseated connector and verified operation",
+	"cost_cents": 0
+}
+
+### View this scanner's maintenance history
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Mark a scanner broken when it is not under active maintenance
 PATCH {{baseUrl}}/api/scanners/{{scannerId}}/status
 Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
-  "status": "available"
+	"status": "broken"
 }
 
 ### Update scanner details

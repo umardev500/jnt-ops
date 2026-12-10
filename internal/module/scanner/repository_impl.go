@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/ent/scanner"
+	"github.com/umardev500/jnt-ops/internal/ent/scannermaintenance"
 	"github.com/umardev500/jnt-ops/internal/ent/scannertransaction"
 	userent "github.com/umardev500/jnt-ops/internal/ent/user"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
@@ -19,6 +21,8 @@ var (
 	ErrNotCheckedOut         = errors.New("scanner is not checked out")
 	ErrCheckoutOwnerMismatch = errors.New("scanner is checked out by another user")
 	ErrHasHistory            = errors.New("scanner has usage history and cannot be deleted")
+	ErrActiveMaintenance     = errors.New("scanner has an active maintenance request")
+	ErrMaintenanceTransition = errors.New("invalid scanner maintenance state transition")
 )
 
 type entRepository struct {
@@ -103,6 +107,16 @@ func (r *entRepository) SetStatus(ctx context.Context, id int, status string) (*
 	if _, err := tx.Client().Scanner.Query().Where(scanner.ID(id)).Only(ctx); err != nil {
 		return nil, fmt.Errorf("find scanner %d: %w", id, err)
 	}
+	activeMaintenance, err := tx.Client().ScannerMaintenance.Query().Where(
+		scannermaintenance.HasScannerWith(scanner.ID(id)),
+		scannermaintenance.StatusIn(scannermaintenance.StatusReported, scannermaintenance.StatusInProgress),
+	).Exist(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("check active maintenance for scanner %d: %w", id, err)
+	}
+	if activeMaintenance && status != string(scanner.StatusMaintenance) {
+		return nil, ErrActiveMaintenance
+	}
 	if _, err := tx.Client().Scanner.UpdateOneID(id).
 		Where(scanner.StatusNEQ(scanner.StatusInUse)).
 		SetStatus(scanner.Status(status)).
@@ -131,6 +145,13 @@ func (r *entRepository) Delete(ctx context.Context, id int) error {
 		return fmt.Errorf("check scanner %d history: %w", id, err)
 	}
 	if hasHistory {
+		return ErrHasHistory
+	}
+	hasMaintenance, err := r.client.ScannerMaintenance.Query().Where(scannermaintenance.HasScannerWith(scanner.ID(id))).Exist(ctx)
+	if err != nil {
+		return fmt.Errorf("check scanner %d maintenance history: %w", id, err)
+	}
+	if hasMaintenance {
 		return ErrHasHistory
 	}
 	if err := r.client.Scanner.DeleteOneID(id).Exec(ctx); err != nil {
@@ -169,6 +190,149 @@ func (r *entRepository) History(ctx context.Context, id int, page pagination.Par
 		Order(scannertransaction.ByID(sql.OrderDesc())).
 		Limit(page.Limit + 1).
 		All(ctx)
+}
+
+func (r *entRepository) ListMaintenance(ctx context.Context, page pagination.Params, scannerID int, filters MaintenanceFilters) ([]*ent.ScannerMaintenance, error) {
+	query := r.client.ScannerMaintenance.Query().WithScanner()
+	if scannerID > 0 {
+		if _, err := r.client.Scanner.Query().Where(scanner.ID(scannerID)).Only(ctx); err != nil {
+			return nil, fmt.Errorf("find scanner %d for maintenance history: %w", scannerID, err)
+		}
+		query.Where(scannermaintenance.HasScannerWith(scanner.ID(scannerID)))
+	}
+	if page.Search != "" {
+		query.Where(scannermaintenance.Or(
+			scannermaintenance.IssueContainsFold(page.Search),
+			scannermaintenance.DiagnosisContainsFold(page.Search),
+			scannermaintenance.RepairNotesContainsFold(page.Search),
+			scannermaintenance.ServiceProviderContainsFold(page.Search),
+		))
+	}
+	if filters.Status != "" {
+		query.Where(scannermaintenance.StatusEQ(scannermaintenance.Status(filters.Status)))
+	}
+	if page.BeforeID > 0 {
+		query.Where(scannermaintenance.IDLT(page.BeforeID))
+	}
+	return query.Order(scannermaintenance.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
+}
+
+func (r *entRepository) ReportMaintenance(ctx context.Context, scannerID, reporterID int, issue string) (*ent.ScannerMaintenance, error) {
+	tx, err := r.client.Tx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin scanner maintenance transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID)).Only(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find scanner %d: %w", scannerID, err)
+	}
+	if device.Status == scanner.StatusInUse {
+		return nil, ErrUnavailable
+	}
+	active, err := tx.Client().ScannerMaintenance.Query().Where(
+		scannermaintenance.HasScannerWith(scanner.ID(scannerID)),
+		scannermaintenance.StatusIn(scannermaintenance.StatusReported, scannermaintenance.StatusInProgress),
+	).Exist(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("check active maintenance for scanner %d: %w", scannerID, err)
+	}
+	if active {
+		return nil, ErrActiveMaintenance
+	}
+	if _, err := tx.Client().Scanner.UpdateOneID(scannerID).
+		Where(scanner.StatusNEQ(scanner.StatusInUse)).
+		SetStatus(scanner.StatusMaintenance).
+		Save(ctx); err != nil {
+		return nil, ErrUnavailable
+	}
+	created, err := tx.Client().ScannerMaintenance.Create().
+		SetScannerID(scannerID).
+		SetReportedByID(reporterID).
+		SetIssue(issue).
+		Save(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("create scanner maintenance request: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit scanner maintenance request: %w", err)
+	}
+	return r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(created.ID)).WithScanner().Only(ctx)
+}
+
+func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, recordID int, input MaintenanceUpdateInput) (*ent.ScannerMaintenance, error) {
+	tx, err := r.client.Tx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin scanner maintenance update: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	record, err := tx.Client().ScannerMaintenance.Query().Where(
+		scannermaintenance.ID(recordID),
+		scannermaintenance.HasScannerWith(scanner.ID(scannerID)),
+	).Only(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find scanner maintenance record %d: %w", recordID, err)
+	}
+	if record.Status == scannermaintenance.StatusCompleted {
+		return nil, ErrMaintenanceTransition
+	}
+
+	update := tx.Client().ScannerMaintenance.UpdateOneID(recordID).
+		Where(scannermaintenance.StatusEQ(record.Status))
+	if input.Diagnosis != nil {
+		update.SetDiagnosis(*input.Diagnosis)
+	}
+	if input.RepairNotes != nil {
+		update.SetRepairNotes(*input.RepairNotes)
+	}
+	if input.ServiceProvider != nil {
+		update.SetServiceProvider(*input.ServiceProvider)
+	}
+	if input.CostCents != nil {
+		update.SetCostCents(*input.CostCents)
+	}
+
+	if input.Status != nil {
+		target := scannermaintenance.Status(*input.Status)
+		switch {
+		case target == record.Status:
+		case record.Status == scannermaintenance.StatusReported && target == scannermaintenance.StatusInProgress:
+			update.SetStartedAt(time.Now().UTC())
+		case record.Status == scannermaintenance.StatusInProgress && target == scannermaintenance.StatusCompleted:
+			repairNotes := record.RepairNotes
+			if input.RepairNotes != nil {
+				repairNotes = *input.RepairNotes
+			}
+			if strings.TrimSpace(repairNotes) == "" {
+				return nil, fmt.Errorf("%w: repair_notes are required to complete maintenance", ErrInvalidInput)
+			}
+			update.SetCompletedAt(time.Now().UTC())
+		default:
+			return nil, ErrMaintenanceTransition
+		}
+		update.SetStatus(target)
+	}
+	if _, err := update.Save(ctx); err != nil {
+		if ent.IsNotFound(err) {
+			return nil, ErrMaintenanceTransition
+		}
+		return nil, fmt.Errorf("update scanner maintenance record %d: %w", recordID, err)
+	}
+
+	if input.Status != nil && *input.Status == string(scannermaintenance.StatusCompleted) {
+		if _, err := tx.Client().Scanner.UpdateOneID(scannerID).
+			Where(scanner.StatusEQ(scanner.StatusMaintenance)).
+			SetStatus(scanner.StatusAvailable).
+			Save(ctx); err != nil {
+			return nil, ErrMaintenanceTransition
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit scanner maintenance update: %w", err)
+	}
+	return r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(recordID)).WithScanner().Only(ctx)
 }
 
 func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int) (*ent.ScannerTransaction, error) {
