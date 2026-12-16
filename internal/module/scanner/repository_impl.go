@@ -44,6 +44,12 @@ func (r *entRepository) List(ctx context.Context, page pagination.Params, filter
 			scanner.NameContainsFold(page.Search),
 			scanner.ModelContainsFold(page.Search),
 			scanner.SerialNumberContainsFold(page.Search),
+			scanner.AndroidIDContainsFold(page.Search),
+			scanner.ManufacturerContainsFold(page.Search),
+			scanner.BrandContainsFold(page.Search),
+			scanner.DeviceContainsFold(page.Search),
+			scanner.ProductContainsFold(page.Search),
+			scanner.AndroidVersionContainsFold(page.Search),
 		))
 	}
 	if filters.Status != "" {
@@ -64,6 +70,15 @@ func (r *entRepository) Get(ctx context.Context, id int) (*ent.Scanner, error) {
 		Only(ctx)
 }
 
+func (r *entRepository) GetByAndroidID(ctx context.Context, androidID string) (*ent.Scanner, error) {
+	return r.client.Scanner.Query().
+		Where(scanner.AndroidIDEQ(androidID)).
+		WithTransactions(func(query *ent.ScannerTransactionQuery) {
+			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
+		}).
+		Only(ctx)
+}
+
 func (r *entRepository) Create(ctx context.Context, input ScannerInput) (*ent.Scanner, error) {
 	create := r.client.Scanner.Create().SetAssetTag(input.AssetTag).SetName(input.Name)
 	if input.Model != "" {
@@ -72,6 +87,13 @@ func (r *entRepository) Create(ctx context.Context, input ScannerInput) (*ent.Sc
 	if input.SerialNumber != "" {
 		create.SetSerialNumber(input.SerialNumber)
 	}
+	create.SetNillableAndroidID(optionalString(input.AndroidID))
+	create.SetManufacturer(input.Manufacturer).
+		SetBrand(input.Brand).
+		SetDevice(input.Device).
+		SetProduct(input.Product).
+		SetAndroidVersion(input.AndroidVersion).
+		SetSdkInt(input.SDKInt)
 	entity, err := create.Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("create scanner: %w", err)
@@ -91,6 +113,13 @@ func (r *entRepository) Update(ctx context.Context, id int, input ScannerInput) 
 	} else {
 		update.SetSerialNumber(input.SerialNumber)
 	}
+	update.SetNillableAndroidID(optionalString(input.AndroidID)).
+		SetManufacturer(input.Manufacturer).
+		SetBrand(input.Brand).
+		SetDevice(input.Device).
+		SetProduct(input.Product).
+		SetAndroidVersion(input.AndroidVersion).
+		SetSdkInt(input.SDKInt)
 	if _, err := update.Save(ctx); err != nil {
 		return nil, fmt.Errorf("update scanner %d: %w", id, err)
 	}
@@ -411,4 +440,11 @@ func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (*ent
 		return nil, fmt.Errorf("commit scanner return: %w", err)
 	}
 	return r.client.ScannerTransaction.Query().Where(scannertransaction.ID(active.ID)).WithUser().WithScanner().Only(ctx)
+}
+
+func optionalString(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }

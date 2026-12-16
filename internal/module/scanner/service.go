@@ -127,6 +127,18 @@ func (s *Service) Get(ctx context.Context, id int) (Scanner, error) {
 	return toScanner(entity), nil
 }
 
+func (s *Service) GetByAndroidID(ctx context.Context, androidID string) (Scanner, error) {
+	androidID = strings.TrimSpace(androidID)
+	if androidID == "" || len(androidID) > 128 {
+		return Scanner{}, fmt.Errorf("%w: android_id is required and must be 128 characters or fewer", ErrInvalidInput)
+	}
+	entity, err := s.repository.GetByAndroidID(ctx, androidID)
+	if err != nil {
+		return Scanner{}, fmt.Errorf("get scanner by Android ID: %w", err)
+	}
+	return toScanner(entity), nil
+}
+
 func (s *Service) Create(ctx context.Context, input ScannerInput) (Scanner, error) {
 	if err := validateInput(&input); err != nil {
 		return Scanner{}, err
@@ -224,8 +236,20 @@ func validateInput(input *ScannerInput) error {
 	input.Name = strings.TrimSpace(input.Name)
 	input.Model = strings.TrimSpace(input.Model)
 	input.SerialNumber = strings.TrimSpace(input.SerialNumber)
+	input.AndroidID = strings.TrimSpace(input.AndroidID)
+	input.Manufacturer = strings.TrimSpace(input.Manufacturer)
+	input.Brand = strings.TrimSpace(input.Brand)
+	input.Device = strings.TrimSpace(input.Device)
+	input.Product = strings.TrimSpace(input.Product)
+	input.AndroidVersion = strings.TrimSpace(input.AndroidVersion)
 	if input.AssetTag == "" || input.Name == "" {
 		return fmt.Errorf("%w: asset_tag and name are required", ErrInvalidInput)
+	}
+	if input.SDKInt < 0 {
+		return fmt.Errorf("%w: sdk_int cannot be negative", ErrInvalidInput)
+	}
+	if len(input.AndroidID) > 128 || len(input.Manufacturer) > 100 || len(input.Brand) > 100 || len(input.Model) > 100 || len(input.Device) > 100 || len(input.Product) > 100 || len(input.AndroidVersion) > 50 {
+		return fmt.Errorf("%w: device information field is too long", ErrInvalidInput)
 	}
 	return nil
 }
@@ -243,6 +267,13 @@ func toScanner(entity *ent.Scanner) Scanner {
 	if entity.SerialNumber != nil {
 		result.SerialNumber = *entity.SerialNumber
 	}
+	result.AndroidID = entity.AndroidID
+	result.Manufacturer = entity.Manufacturer
+	result.Brand = entity.Brand
+	result.Device = entity.Device
+	result.Product = entity.Product
+	result.AndroidVersion = entity.AndroidVersion
+	result.SDKInt = entity.SdkInt
 	for _, transaction := range entity.Edges.Transactions {
 		user, err := transaction.Edges.UserOrErr()
 		if err != nil {

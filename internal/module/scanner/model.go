@@ -3,10 +3,17 @@ package scanner
 import "time"
 
 type ScannerInput struct {
-	AssetTag     string `json:"asset_tag"`
-	Name         string `json:"name"`
-	Model        string `json:"model"`
-	SerialNumber string `json:"serial_number"`
+	AssetTag       string `json:"asset_tag"`
+	Name           string `json:"name"`
+	Model          string `json:"model"`
+	SerialNumber   string `json:"serial_number"`
+	AndroidID      string `json:"android_id"`
+	Manufacturer   string `json:"manufacturer"`
+	Brand          string `json:"brand"`
+	Device         string `json:"device"`
+	Product        string `json:"product"`
+	AndroidVersion string `json:"android_version"`
+	SDKInt         int    `json:"sdk_int"`
 }
 
 type StatusInput struct {
@@ -48,8 +55,15 @@ type Scanner struct {
 	ID                int          `json:"id"`
 	AssetTag          string       `json:"asset_tag"`
 	Name              string       `json:"name"`
-	Model             string       `json:"model,omitempty"`
+	Model             string       `json:"model"`
 	SerialNumber      string       `json:"serial_number,omitempty"`
+	AndroidID         *string      `json:"android_id"`
+	Manufacturer      string       `json:"manufacturer"`
+	Brand             string       `json:"brand"`
+	Device            string       `json:"device"`
+	Product           string       `json:"product"`
+	AndroidVersion    string       `json:"android_version"`
+	SDKInt            int          `json:"sdk_int"`
 	Status            string       `json:"status"`
 	CurrentUser       *UserSummary `json:"current_user,omitempty"`
 	CurrentCheckoutAt *time.Time   `json:"current_checkout_at,omitempty"`

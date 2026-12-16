@@ -17,6 +17,13 @@ func (Scanner) Fields() []ent.Field {
 		field.String("name").NotEmpty(),
 		field.String("model").Optional(),
 		field.String("serial_number").Optional().Nillable().Unique(),
+		field.String("android_id").Optional().Nillable().Unique(),
+		field.String("manufacturer").Default(""),
+		field.String("brand").Default(""),
+		field.String("device").Default(""),
+		field.String("product").Default(""),
+		field.String("android_version").Default(""),
+		field.Int("sdk_int").Default(0).NonNegative(),
 		field.Enum("status").
 			Values("available", "in_use", "maintenance", "broken").
 			Default("available"),

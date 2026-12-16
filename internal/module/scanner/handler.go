@@ -26,6 +26,7 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	scanners := router.Group("/scanners")
 	scanners.Get("", guard("scanners", "read"), h.List)
 	scanners.Post("", guard("scanners", "create"), h.Create)
+	scanners.Get("/by-android-id/:androidId", guard("scanners", "read"), h.GetByAndroidID)
 	scanners.Get("/:id/history", guard("scanners", "read"), h.History)
 	scanners.Get("/:id/maintenance", guard("scanners", "read"), h.ListScannerMaintenance)
 	scanners.Post("/:id/maintenance", guard("scanners", "maintenance"), h.ReportMaintenance)
@@ -36,6 +37,17 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	scanners.Put("/:id", guard("scanners", "update"), h.Update)
 	scanners.Patch("/:id/status", guard("scanners", "update"), h.SetStatus)
 	scanners.Delete("/:id", guard("scanners", "delete"), h.Delete)
+}
+
+func (h *Handler) GetByAndroidID(c fiber.Ctx) error {
+	item, err := h.service.GetByAndroidID(c.Context(), c.Params("androidId"))
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return fiber.NewError(fiber.StatusNotFound, "scanner not found")
+		}
+		return scannerError(err, "failed to get scanner by Android ID")
+	}
+	return c.JSON(item)
 }
 
 func (h *Handler) ListMaintenanceQueue(c fiber.Ctx) error {

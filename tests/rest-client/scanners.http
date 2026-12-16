@@ -29,11 +29,24 @@ Authorization: Bearer {{accessToken}}
   "asset_tag": "SCN-TEST-001",
   "name": "Warehouse Scanner 1",
   "model": "Zebra TC22",
-  "serial_number": "SN-SCN-TEST-001"
+  "serial_number": "SN-SCN-TEST-001",
+  "android_id": "a1b2c3d4e5f67890",
+  "manufacturer": "Zebra Technologies",
+  "brand": "Zebra",
+  "device": "TC22",
+  "product": "TC22",
+  "android_version": "13",
+  "sdk_int": 33
 }
 
 ### Capture the scanner ID returned by createScanner
 @scannerId = {{createScanner.response.body.$.id}}
+@androidId = {{createScanner.response.body.$.android_id}}
+
+### Get scanner by its Android ID
+GET {{baseUrl}}/api/scanners/by-android-id/{{androidId}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Get scanner details, including current and previous user
 GET {{baseUrl}}/api/scanners/{{scannerId}}
@@ -117,5 +130,12 @@ Authorization: Bearer {{accessToken}}
   "asset_tag": "SCN-TEST-001",
   "name": "Warehouse Scanner 1 Updated",
   "model": "Zebra TC22",
-  "serial_number": "SN-SCN-TEST-001"
+  "serial_number": "SN-SCN-TEST-001",
+  "android_id": "a1b2c3d4e5f67890",
+  "manufacturer": "Zebra Technologies",
+  "brand": "Zebra",
+  "device": "TC22",
+  "product": "TC22",
+  "android_version": "13",
+  "sdk_int": 33
 }

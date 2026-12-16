@@ -10,6 +10,7 @@ import (
 type Repository interface {
 	List(context.Context, pagination.Params, ListFilters) ([]*ent.Scanner, error)
 	Get(context.Context, int) (*ent.Scanner, error)
+	GetByAndroidID(context.Context, string) (*ent.Scanner, error)
 	Create(context.Context, ScannerInput) (*ent.Scanner, error)
 	Update(context.Context, int, ScannerInput) (*ent.Scanner, error)
 	SetStatus(context.Context, int, string) (*ent.Scanner, error)
