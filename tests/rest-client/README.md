@@ -30,6 +30,7 @@ RBAC endpoints:
 Authentication endpoint:
 
 - `POST /api/auth/login` with `{"username":"developer","password":"dev-password-change-me"}` returns a bearer access token. Login uses the unique username; user email remains a separate contact field.
+- `GET /api/auth/me` returns the authenticated user's profile, assigned roles, and effective permission keys such as `users.read`. Permissions belonging to disabled features are omitted. Use this response to build frontend navigation and affordances; API routes still enforce permissions on the server.
 
 Pagination:
 

@@ -19,6 +19,11 @@ GET {{baseUrl}}/api/scanners?limit={{pageSize}}&q=warehouse&status=available
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
+### List all scanners
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&status=available
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
 ### Register a scanner
 # @name createScanner
 POST {{baseUrl}}/api/scanners

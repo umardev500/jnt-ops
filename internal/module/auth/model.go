@@ -19,3 +19,25 @@ type UserCredentials struct {
 	Username     string
 	PasswordHash string
 }
+
+type CurrentUser struct {
+	ID        int     `json:"id"`
+	Name      string  `json:"name"`
+	Username  string  `json:"username"`
+	Email     string  `json:"email"`
+	AvatarURL *string `json:"avatar_url,omitempty"`
+	Bio       string  `json:"bio"`
+	Phone     string  `json:"phone"`
+	JobTitle  string  `json:"job_title"`
+}
+
+type RoleSummary struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+type CurrentUserResponse struct {
+	User        CurrentUser   `json:"user"`
+	Roles       []RoleSummary `json:"roles"`
+	Permissions []string      `json:"permissions"`
+}

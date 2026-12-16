@@ -17,6 +17,10 @@ func (m *Module) RegisterPublicRoutes(router fiber.Router) {
 	m.handler.RegisterRoutes(router)
 }
 
+func (m *Module) RegisterProtectedRoutes(router fiber.Router) {
+	m.handler.RegisterProtectedRoutes(router)
+}
+
 func (m *Module) Middleware() fiber.Handler {
 	return m.handler.service.Middleware()
 }

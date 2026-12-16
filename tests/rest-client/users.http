@@ -16,6 +16,11 @@ Content-Type: application/json
 ### Capture the access token for protected requests
 @accessToken = {{login.response.body.$.access_token}}
 
+### Get the authenticated user, assigned roles, and effective permissions
+GET {{baseUrl}}/api/auth/me
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
 ### Get your own profile
 GET {{baseUrl}}/api/users/me
 Accept: application/json

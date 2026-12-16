@@ -69,6 +69,17 @@ func (s *Service) Login(ctx context.Context, username, password string) (TokenRe
 	return TokenResponse{AccessToken: token, TokenType: "Bearer", ExpiresAt: expiresAt}, nil
 }
 
+func (s *Service) CurrentUser(ctx context.Context, userID int) (CurrentUserResponse, error) {
+	if userID <= 0 {
+		return CurrentUserResponse{}, fmt.Errorf("user id must be positive")
+	}
+	currentUser, err := s.repository.FindCurrentUser(ctx, userID)
+	if err != nil {
+		return CurrentUserResponse{}, fmt.Errorf("get current user: %w", err)
+	}
+	return currentUser, nil
+}
+
 func (s *Service) IssueAccessToken(ctx context.Context, userID int, email string) (string, time.Time, error) {
 	if err := ctx.Err(); err != nil {
 		return "", time.Time{}, err

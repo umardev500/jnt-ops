@@ -20,6 +20,25 @@ func (h *Handler) RegisterRoutes(router fiber.Router) {
 	router.Post("/auth/login", h.Login)
 }
 
+func (h *Handler) RegisterProtectedRoutes(router fiber.Router) {
+	router.Get("/auth/me", h.Me)
+}
+
+func (h *Handler) Me(c fiber.Ctx) error {
+	claims, ok := ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	currentUser, err := h.service.CurrentUser(c.Context(), claims.UserID)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return fiber.NewError(fiber.StatusUnauthorized, "authenticated user no longer exists")
+		}
+		return fiber.NewError(fiber.StatusInternalServerError, "failed to load current user")
+	}
+	return c.JSON(currentUser)
+}
+
 func (h *Handler) Login(c fiber.Ctx) error {
 	var input LoginInput
 	decoder := json.NewDecoder(bytes.NewReader(c.Body()))
