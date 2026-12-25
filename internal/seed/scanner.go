@@ -13,37 +13,58 @@ import (
 )
 
 type scannerSeed struct {
-	assetTag     string
-	name         string
-	model        string
-	serialNumber string
-	status       scanner.Status
-	withHistory  bool
+	assetTag       string
+	name           string
+	model          string
+	serialNumber   string
+	androidID      string
+	manufacturer   string
+	brand          string
+	device         string
+	product        string
+	androidVersion string
+	sdkInt         int
+	status         scanner.Status
+	withHistory    bool
+}
+
+type scannerDeviceSpec struct {
+	model, manufacturer, brand, device, product, androidVersion string
+	sdkInt                                                      int
+}
+
+var (
+	zebraTC22     = scannerDeviceSpec{"Zebra TC22", "Zebra Technologies", "Zebra", "TC22", "TC22", "13", 33}
+	zebraTC27     = scannerDeviceSpec{"Zebra TC27", "Zebra Technologies", "Zebra", "TC27", "TC27", "13", 33}
+	honeywellCT45 = scannerDeviceSpec{"Honeywell CT45", "Honeywell", "Honeywell", "CT45", "CT45", "12", 31}
+)
+
+func demoScanner(number int, name string, device scannerDeviceSpec, status scanner.Status, history bool) scannerSeed {
+	return scannerSeed{
+		assetTag: fmt.Sprintf("SCN-DEMO-%03d", number), name: name, model: device.model,
+		serialNumber: fmt.Sprintf("SN-SCN-DEMO-%03d", number), androidID: fmt.Sprintf("%016x", number),
+		manufacturer: device.manufacturer, brand: device.brand, device: device.device,
+		product: device.product, androidVersion: device.androidVersion, sdkInt: device.sdkInt,
+		status: status, withHistory: history,
+	}
 }
 
 var developmentScanners = []scannerSeed{
-	{
-		assetTag:     "SCN-DEMO-001",
-		name:         "Warehouse Scanner 1",
-		model:        "Zebra TC22",
-		serialNumber: "SN-SCN-DEMO-001",
-		status:       scanner.StatusAvailable,
-		withHistory:  true,
-	},
-	{
-		assetTag:     "SCN-DEMO-002",
-		name:         "Warehouse Scanner 2",
-		model:        "Zebra TC22",
-		serialNumber: "SN-SCN-DEMO-002",
-		status:       scanner.StatusMaintenance,
-	},
-	{
-		assetTag:     "SCN-DEMO-003",
-		name:         "Packing Scanner 1",
-		model:        "Honeywell CT45",
-		serialNumber: "SN-SCN-DEMO-003",
-		status:       scanner.StatusBroken,
-	},
+	demoScanner(1, "Warehouse Scanner 1", zebraTC22, scanner.StatusAvailable, true),
+	demoScanner(2, "Warehouse Scanner 2", zebraTC22, scanner.StatusMaintenance, false),
+	demoScanner(3, "Packing Scanner 1", honeywellCT45, scanner.StatusBroken, false),
+	demoScanner(4, "Warehouse Scanner 3", zebraTC27, scanner.StatusAvailable, true),
+	demoScanner(5, "Receiving Scanner 1", honeywellCT45, scanner.StatusAvailable, false),
+	demoScanner(6, "Receiving Scanner 2", zebraTC22, scanner.StatusAvailable, false),
+	demoScanner(7, "Dispatch Scanner 1", zebraTC27, scanner.StatusAvailable, true),
+	demoScanner(8, "Dispatch Scanner 2", honeywellCT45, scanner.StatusMaintenance, false),
+	demoScanner(9, "Packing Scanner 2", zebraTC22, scanner.StatusAvailable, false),
+	demoScanner(10, "Packing Scanner 3", zebraTC27, scanner.StatusAvailable, false),
+	demoScanner(11, "Sorting Scanner 1", honeywellCT45, scanner.StatusAvailable, true),
+	demoScanner(12, "Sorting Scanner 2", zebraTC22, scanner.StatusBroken, false),
+	demoScanner(13, "Inventory Scanner 1", zebraTC27, scanner.StatusAvailable, false),
+	demoScanner(14, "Inventory Scanner 2", honeywellCT45, scanner.StatusMaintenance, false),
+	demoScanner(15, "Returns Scanner 1", zebraTC22, scanner.StatusAvailable, false),
 }
 
 // SeedDevelopmentScanners creates sample scanner inventory and one completed
@@ -128,6 +149,13 @@ func ensureDevelopmentScanner(ctx context.Context, client *ent.Client, spec scan
 		SetName(spec.name).
 		SetModel(spec.model).
 		SetSerialNumber(spec.serialNumber).
+		SetAndroidID(spec.androidID).
+		SetManufacturer(spec.manufacturer).
+		SetBrand(spec.brand).
+		SetDevice(spec.device).
+		SetProduct(spec.product).
+		SetAndroidVersion(spec.androidVersion).
+		SetSdkInt(spec.sdkInt).
 		SetStatus(spec.status).
 		Save(ctx)
 	if err != nil {

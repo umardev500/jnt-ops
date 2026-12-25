@@ -13,6 +13,7 @@ type Repository interface {
 	GetByAndroidID(context.Context, string) (*ent.Scanner, error)
 	Create(context.Context, ScannerInput) (*ent.Scanner, error)
 	Update(context.Context, int, ScannerInput) (*ent.Scanner, error)
+	Patch(context.Context, int, ScannerPatchInput) (*ent.Scanner, error)
 	SetStatus(context.Context, int, string) (*ent.Scanner, error)
 	Delete(context.Context, int) error
 	History(context.Context, int, pagination.Params, HistoryFilters) ([]*ent.ScannerTransaction, error)

@@ -52,6 +52,7 @@ Scanner endpoints:
 - `POST /api/scanners` registers a scanner with a unique asset tag and optional serial number.
 - Scanner create/update also accepts `android_id`, `manufacturer`, `brand`, `model`, `device`, `product`, `android_version`, and `sdk_int`. `model` is the existing scanner model field; the added Android metadata is optional. Scanner search includes these device details.
 - `PUT /api/scanners/:id` updates scanner details; `PATCH /api/scanners/:id/status` sets `available` or `broken`. Use the maintenance workflow to set a scanner to `maintenance` and return it to service.
+- `PATCH /api/scanners/:id` updates only supplied detail fields, such as `{"name":"Warehouse Scanner 1 North"}`. Empty strings clear optional string fields. Omitted and null fields are ignored. Requires `scanners.update`.
 - `POST /api/scanners/:id/checkout` checks out a scanner to the authenticated user; `POST /api/scanners/:id/return` returns it. Only the current borrower can return it.
 - `GET /api/scanners/:id/history` lists all checkout and return records in newest-first order.
 - `DELETE /api/scanners/:id` removes a scanner only if it has no usage history.

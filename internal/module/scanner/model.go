@@ -16,6 +16,22 @@ type ScannerInput struct {
 	SDKInt         int    `json:"sdk_int"`
 }
 
+// ScannerPatchInput contains only the fields supplied for a partial update.
+// Empty strings clear optional fields.
+type ScannerPatchInput struct {
+	AssetTag       *string `json:"asset_tag"`
+	Name           *string `json:"name"`
+	Model          *string `json:"model"`
+	SerialNumber   *string `json:"serial_number"`
+	AndroidID      *string `json:"android_id"`
+	Manufacturer   *string `json:"manufacturer"`
+	Brand          *string `json:"brand"`
+	Device         *string `json:"device"`
+	Product        *string `json:"product"`
+	AndroidVersion *string `json:"android_version"`
+	SDKInt         *int    `json:"sdk_int"`
+}
+
 type StatusInput struct {
 	Status string `json:"status"`
 }

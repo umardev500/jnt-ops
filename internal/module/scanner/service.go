@@ -164,6 +164,42 @@ func (s *Service) Update(ctx context.Context, id int, input ScannerInput) (Scann
 	return toScanner(entity), nil
 }
 
+func (s *Service) Patch(ctx context.Context, id int, input ScannerPatchInput) (Scanner, error) {
+	if id <= 0 {
+		return Scanner{}, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
+	}
+	if input == (ScannerPatchInput{}) {
+		return Scanner{}, fmt.Errorf("%w: provide at least one scanner field", ErrInvalidInput)
+	}
+	for _, field := range []*string{input.AssetTag, input.Name, input.Model, input.SerialNumber, input.AndroidID, input.Manufacturer, input.Brand, input.Device, input.Product, input.AndroidVersion} {
+		if field != nil {
+			*field = strings.TrimSpace(*field)
+		}
+	}
+	if input.AssetTag != nil && *input.AssetTag == "" || input.Name != nil && *input.Name == "" {
+		return Scanner{}, fmt.Errorf("%w: asset_tag and name cannot be empty", ErrInvalidInput)
+	}
+	if input.SDKInt != nil && *input.SDKInt < 0 {
+		return Scanner{}, fmt.Errorf("%w: sdk_int cannot be negative", ErrInvalidInput)
+	}
+	for _, limit := range []struct {
+		value *string
+		max   int
+	}{
+		{input.AndroidID, 128}, {input.Model, 100}, {input.Manufacturer, 100},
+		{input.Brand, 100}, {input.Device, 100}, {input.Product, 100}, {input.AndroidVersion, 50},
+	} {
+		if limit.value != nil && len(*limit.value) > limit.max {
+			return Scanner{}, fmt.Errorf("%w: device information field is too long", ErrInvalidInput)
+		}
+	}
+	entity, err := s.repository.Patch(ctx, id, input)
+	if err != nil {
+		return Scanner{}, fmt.Errorf("patch scanner %d: %w", id, err)
+	}
+	return toScanner(entity), nil
+}
+
 func (s *Service) SetStatus(ctx context.Context, id int, status string) (Scanner, error) {
 	if id <= 0 {
 		return Scanner{}, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)

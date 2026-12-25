@@ -20,7 +20,7 @@ Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### List all scanners
-GET {{baseUrl}}/api/scanners?limit={{pageSize}}&status=available
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -143,4 +143,23 @@ Authorization: Bearer {{accessToken}}
   "product": "TC22",
   "android_version": "13",
   "sdk_int": 33
+}
+
+### Update only the scanner name
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "name": "Warehouse Scanner 1 North"
+}
+
+### Update selected device fields
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "android_version": "14",
+  "sdk_int": 34
 }

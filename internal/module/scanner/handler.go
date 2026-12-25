@@ -35,6 +35,7 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	scanners.Post("/:id/return", guard("scanners", "return"), h.Return)
 	scanners.Get("/:id", guard("scanners", "read"), h.Get)
 	scanners.Put("/:id", guard("scanners", "update"), h.Update)
+	scanners.Patch("/:id", guard("scanners", "update"), h.Patch)
 	scanners.Patch("/:id/status", guard("scanners", "update"), h.SetStatus)
 	scanners.Delete("/:id", guard("scanners", "delete"), h.Delete)
 }
@@ -169,6 +170,22 @@ func (h *Handler) Update(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
 	}
 	item, err := h.service.Update(c.Context(), id, input)
+	if err != nil {
+		return scannerError(err, "failed to update scanner")
+	}
+	return c.JSON(item)
+}
+
+func (h *Handler) Patch(c fiber.Ctx) error {
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	var input ScannerPatchInput
+	if err := decodeScannerBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	item, err := h.service.Patch(c.Context(), id, input)
 	if err != nil {
 		return scannerError(err, "failed to update scanner")
 	}

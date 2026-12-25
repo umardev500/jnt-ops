@@ -126,6 +126,59 @@ func (r *entRepository) Update(ctx context.Context, id int, input ScannerInput) 
 	return r.Get(ctx, id)
 }
 
+func (r *entRepository) Patch(ctx context.Context, id int, input ScannerPatchInput) (*ent.Scanner, error) {
+	update := r.client.Scanner.UpdateOneID(id)
+	if input.AssetTag != nil {
+		update.SetAssetTag(*input.AssetTag)
+	}
+	if input.Name != nil {
+		update.SetName(*input.Name)
+	}
+	if input.Model != nil {
+		if *input.Model == "" {
+			update.ClearModel()
+		} else {
+			update.SetModel(*input.Model)
+		}
+	}
+	if input.SerialNumber != nil {
+		if *input.SerialNumber == "" {
+			update.ClearSerialNumber()
+		} else {
+			update.SetSerialNumber(*input.SerialNumber)
+		}
+	}
+	if input.AndroidID != nil {
+		if *input.AndroidID == "" {
+			update.ClearAndroidID()
+		} else {
+			update.SetAndroidID(*input.AndroidID)
+		}
+	}
+	if input.Manufacturer != nil {
+		update.SetManufacturer(*input.Manufacturer)
+	}
+	if input.Brand != nil {
+		update.SetBrand(*input.Brand)
+	}
+	if input.Device != nil {
+		update.SetDevice(*input.Device)
+	}
+	if input.Product != nil {
+		update.SetProduct(*input.Product)
+	}
+	if input.AndroidVersion != nil {
+		update.SetAndroidVersion(*input.AndroidVersion)
+	}
+	if input.SDKInt != nil {
+		update.SetSdkInt(*input.SDKInt)
+	}
+	if _, err := update.Save(ctx); err != nil {
+		return nil, fmt.Errorf("patch scanner %d: %w", id, err)
+	}
+	return r.Get(ctx, id)
+}
+
 func (r *entRepository) SetStatus(ctx context.Context, id int, status string) (*ent.Scanner, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
