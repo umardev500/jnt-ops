@@ -68,7 +68,7 @@ func (s *Service) Create(ctx context.Context, input UserInput) (User, error) {
 	if err != nil {
 		return User{}, fmt.Errorf("hash user password: %w", err)
 	}
-	entity, err := s.repo.Create(ctx, input.Name, input.Username, input.Email, input.Age, passwordHash)
+	entity, err := s.repo.Create(ctx, input.Name, input.Username, input.Email, input.Age, input.Bio, input.Phone, input.JobTitle, passwordHash)
 	if err != nil {
 		return User{}, fmt.Errorf("create user: %w", err)
 	}
@@ -90,7 +90,7 @@ func (s *Service) Update(ctx context.Context, id int, input UserInput) (User, er
 		}
 		passwordHash = &hashed
 	}
-	entity, err := s.repo.Update(ctx, id, input.Name, input.Username, input.Email, input.Age, passwordHash)
+	entity, err := s.repo.Update(ctx, id, input.Name, input.Username, input.Email, input.Age, input.Bio, input.Phone, input.JobTitle, passwordHash)
 	if err != nil {
 		return User{}, fmt.Errorf("update user %d: %w", id, err)
 	}
@@ -155,6 +155,9 @@ func validateUserInput(input *UserInput, requirePassword bool) error {
 	input.Name = strings.TrimSpace(input.Name)
 	input.Username = strings.ToLower(strings.TrimSpace(input.Username))
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	input.Bio = strings.TrimSpace(input.Bio)
+	input.Phone = strings.TrimSpace(input.Phone)
+	input.JobTitle = strings.TrimSpace(input.JobTitle)
 	if input.Name == "" {
 		return fmt.Errorf("%w: name is required", ErrInvalidInput)
 	}
@@ -170,6 +173,9 @@ func validateUserInput(input *UserInput, requirePassword bool) error {
 	}
 	if input.Age <= 0 {
 		return fmt.Errorf("%w: age must be positive", ErrInvalidInput)
+	}
+	if len(input.Bio) > 500 || len(input.Phone) > 50 || len(input.JobTitle) > 100 {
+		return fmt.Errorf("%w: bio must be 500 characters or less, phone 50, and job title 100", ErrInvalidInput)
 	}
 	if requirePassword && len(input.Password) < 8 {
 		return fmt.Errorf("%w: password must be at least 8 characters", ErrInvalidInput)

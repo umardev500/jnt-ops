@@ -50,7 +50,12 @@ Content-Type: image/png
 < ./profile.png
 --RestClientBoundary--
 
-### List users
+### List users without filters
+GET {{baseUrl}}/api/users?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Search users by name, username, email, or profile fields
 # @name usersFirstPage
 GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer
 Accept: application/json
@@ -87,6 +92,9 @@ Content-Type: application/json
   "username": "rest-client-user",
   "email": "rest-client-user@example.test",
   "age": 30,
+  "bio": "Keeps scanner operations moving smoothly.",
+  "phone": "+1-555-0123",
+  "job_title": "Warehouse Operator",
   "password": "rest-client-password"
 }
 
@@ -107,7 +115,10 @@ Authorization: Bearer {{accessToken}}
   "name": "REST Client User Updated",
   "username": "rest-client-user",
   "email": "rest-client-user@example.test",
-  "age": 31
+  "age": 31,
+  "bio": "Supports warehouse and scanner operations.",
+  "phone": "+1-555-0144",
+  "job_title": "Senior Warehouse Operator"
 }
 
 ### Delete a user

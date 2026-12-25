@@ -33,6 +33,7 @@ func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filte
 			user.NameContainsFold(page.Search),
 			user.UsernameContainsFold(page.Search),
 			user.EmailContainsFold(page.Search),
+			user.BioContainsFold(page.Search),
 			user.PhoneContainsFold(page.Search),
 			user.JobTitleContainsFold(page.Search),
 		))
@@ -57,12 +58,15 @@ func (r *repositoryImpl) Get(ctx context.Context, id int) (*ent.User, error) {
 	return r.client.User.Query().Where(user.ID(id)).WithRoles().Only(ctx)
 }
 
-func (r *repositoryImpl) Create(ctx context.Context, name, username, email string, age int, passwordHash string) (*ent.User, error) {
+func (r *repositoryImpl) Create(ctx context.Context, name, username, email string, age int, bio, phone, jobTitle, passwordHash string) (*ent.User, error) {
 	entity, err := r.client.User.Create().
 		SetName(name).
 		SetUsername(username).
 		SetEmail(email).
 		SetAge(age).
+		SetBio(bio).
+		SetPhone(phone).
+		SetJobTitle(jobTitle).
 		SetPasswordHash(passwordHash).
 		Save(ctx)
 	if err != nil {
@@ -71,12 +75,15 @@ func (r *repositoryImpl) Create(ctx context.Context, name, username, email strin
 	return r.Get(ctx, entity.ID)
 }
 
-func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, email string, age int, passwordHash *string) (*ent.User, error) {
+func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, email string, age int, bio, phone, jobTitle string, passwordHash *string) (*ent.User, error) {
 	update := r.client.User.UpdateOneID(id).
 		SetName(name).
 		SetUsername(username).
 		SetEmail(email).
-		SetAge(age)
+		SetAge(age).
+		SetBio(bio).
+		SetPhone(phone).
+		SetJobTitle(jobTitle)
 	if passwordHash != nil {
 		update.SetPasswordHash(*passwordHash)
 	}

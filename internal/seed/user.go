@@ -18,6 +18,15 @@ const (
 	developmentUserAge   = 30
 )
 
+var developmentAccounts = []struct {
+	name, username, email, roleName string
+	bio, phone, jobTitle            string
+}{
+	{name: "Scanner Viewer", username: "scanner.viewer", email: "scanner.viewer@example.test", roleName: "scanner-viewer", bio: "Reviews scanner availability and usage.", phone: "+1-555-0201", jobTitle: "Operations Viewer"},
+	{name: "Scanner Operator", username: "scanner.operator", email: "scanner.operator@example.test", roleName: "scanner-operator", bio: "Checks out scanners and coordinates maintenance.", phone: "+1-555-0202", jobTitle: "Scanner Operator"},
+	{name: "User Manager", username: "user.manager", email: "user.manager@example.test", roleName: "user-manager", bio: "Maintains employee account details.", phone: "+1-555-0203", jobTitle: "User Administrator"},
+}
+
 // SeedDevelopmentUser creates a local user and assigns the seeded admin role.
 // Existing user data and extra role assignments are preserved.
 func SeedDevelopmentUser(ctx context.Context, client *ent.Client, password string) error {
@@ -75,6 +84,72 @@ func SeedDevelopmentUser(ctx context.Context, client *ent.Client, password strin
 			if _, err := developmentUser.Update().AddRoles(admin).Save(ctx); err != nil {
 				_ = tx.Rollback()
 				return fmt.Errorf("assign admin role to development user: %w", err)
+			}
+		}
+	}
+
+	for _, spec := range developmentAccounts {
+		accountRole, err := tx.Client().Role.Query().Where(role.Name(spec.roleName)).Only(ctx)
+		if err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("find role %q for development account: %w", spec.roleName, err)
+		}
+		account, err := tx.Client().User.Query().Where(user.Email(spec.email)).Only(ctx)
+		if ent.IsNotFound(err) {
+			_, err = tx.Client().User.Create().SetName(spec.name).SetUsername(spec.username).SetEmail(spec.email).
+				SetAge(developmentUserAge).SetBio(spec.bio).SetPhone(spec.phone).SetJobTitle(spec.jobTitle).
+				SetPasswordHash(string(passwordHash)).AddRoles(accountRole).Save(ctx)
+			if err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("create development account %q: %w", spec.username, err)
+			}
+			continue
+		}
+		if err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("find development account %q: %w", spec.username, err)
+		}
+		if account.Username == nil || *account.Username == "" {
+			if _, err := account.Update().SetUsername(spec.username).Save(ctx); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("set username for %q: %w", spec.username, err)
+			}
+		}
+		if account.PasswordHash == "" {
+			if _, err := account.Update().SetPasswordHash(string(passwordHash)).Save(ctx); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("set password for %q: %w", spec.username, err)
+			}
+		}
+		profileUpdate := account.Update()
+		profileChanged := false
+		if account.Bio == "" {
+			profileUpdate.SetBio(spec.bio)
+			profileChanged = true
+		}
+		if account.Phone == "" {
+			profileUpdate.SetPhone(spec.phone)
+			profileChanged = true
+		}
+		if account.JobTitle == "" {
+			profileUpdate.SetJobTitle(spec.jobTitle)
+			profileChanged = true
+		}
+		if profileChanged {
+			if _, err := profileUpdate.Save(ctx); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("populate profile for %q: %w", spec.username, err)
+			}
+		}
+		roleIDs, err := account.QueryRoles().IDs(ctx)
+		if err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("list roles for %q: %w", spec.username, err)
+		}
+		if !containsID(roleIDs, accountRole.ID) {
+			if _, err := account.Update().AddRoles(accountRole).Save(ctx); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("assign role to %q: %w", spec.username, err)
 			}
 		}
 	}

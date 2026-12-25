@@ -5,6 +5,9 @@ type UserInput struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 	Age      int    `json:"age"`
+	Bio      string `json:"bio"`
+	Phone    string `json:"phone"`
+	JobTitle string `json:"job_title"`
 	Password string `json:"password,omitempty"`
 }
 

@@ -71,6 +71,15 @@ var rbacCatalog = []featureSeed{
 
 const adminRoleName = "admin"
 
+var developmentRoles = []struct {
+	name, description, feature string
+	permissions                []string
+}{
+	{name: "scanner-viewer", description: "Read-only scanner access", feature: "scanners", permissions: []string{"read"}},
+	{name: "scanner-operator", description: "Scanner checkout, return, and maintenance access", feature: "scanners", permissions: []string{"read", "checkout", "return", "maintenance"}},
+	{name: "user-manager", description: "User account read and update access", feature: "users", permissions: []string{"read", "update"}},
+}
+
 // SeedRBAC creates or updates the application-managed RBAC catalog and ensures
 // the admin role has every permission in that catalog. Existing extra role
 // permissions are preserved.
@@ -130,6 +139,31 @@ func seedRBAC(ctx context.Context, client *ent.Client) error {
 	if len(missing) > 0 {
 		if _, err := admin.Update().AddPermissions(missing...).Save(ctx); err != nil {
 			return fmt.Errorf("assign permissions to admin role: %w", err)
+		}
+	}
+
+	for _, spec := range developmentRoles {
+		seededRole, err := ensureRole(ctx, client, spec.name, spec.description)
+		if err != nil {
+			return err
+		}
+		for _, permissionName := range spec.permissions {
+			permissionEntity, err := client.Permission.Query().Where(
+				permission.Name(permissionName),
+				permission.HasFeatureWith(feature.Name(spec.feature)),
+			).Only(ctx)
+			if err != nil {
+				return fmt.Errorf("find permission %s.%s: %w", spec.feature, permissionName, err)
+			}
+			assigned, err := seededRole.QueryPermissions().Where(permission.ID(permissionEntity.ID)).Exist(ctx)
+			if err != nil {
+				return fmt.Errorf("check permission %s.%s on role %s: %w", spec.feature, permissionName, spec.name, err)
+			}
+			if !assigned {
+				if _, err := seededRole.Update().AddPermissions(permissionEntity).Save(ctx); err != nil {
+					return fmt.Errorf("assign permission %s.%s to role %s: %w", spec.feature, permissionName, spec.name, err)
+				}
+			}
 		}
 	}
 
