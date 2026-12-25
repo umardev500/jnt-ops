@@ -58,32 +58,52 @@ func (r *repositoryImpl) Get(ctx context.Context, id int) (*ent.User, error) {
 	return r.client.User.Query().Where(user.ID(id)).WithRoles().Only(ctx)
 }
 
-func (r *repositoryImpl) Create(ctx context.Context, name, username, email string, age int, bio, phone, jobTitle, passwordHash string) (*ent.User, error) {
-	entity, err := r.client.User.Create().
+func (r *repositoryImpl) Create(ctx context.Context, name, username, email string, age *int, bio, phone, jobTitle, passwordHash string, roleIDs []int) (*ent.User, error) {
+	tx, err := r.client.Tx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin user creation transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	roleCount, err := tx.Client().Role.Query().Where(role.IDIn(roleIDs...)).Count(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("validate assigned roles: %w", err)
+	}
+	if roleCount != len(roleIDs) {
+		return nil, fmt.Errorf("%w: one or more role ids do not exist", ErrInvalidInput)
+	}
+	create := tx.Client().User.Create().
 		SetName(name).
 		SetUsername(username).
 		SetEmail(email).
-		SetAge(age).
 		SetBio(bio).
 		SetPhone(phone).
 		SetJobTitle(jobTitle).
 		SetPasswordHash(passwordHash).
-		Save(ctx)
+		AddRoleIDs(roleIDs...)
+	if age != nil {
+		create.SetAge(*age)
+	}
+	entity, err := create.Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("create user: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit user creation: %w", err)
 	}
 	return r.Get(ctx, entity.ID)
 }
 
-func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, email string, age int, bio, phone, jobTitle string, passwordHash *string) (*ent.User, error) {
+func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, email string, age *int, bio, phone, jobTitle string, passwordHash *string) (*ent.User, error) {
 	update := r.client.User.UpdateOneID(id).
 		SetName(name).
 		SetUsername(username).
 		SetEmail(email).
-		SetAge(age).
 		SetBio(bio).
 		SetPhone(phone).
 		SetJobTitle(jobTitle)
+	if age != nil {
+		update.SetAge(*age)
+	}
 	if passwordHash != nil {
 		update.SetPasswordHash(*passwordHash)
 	}
@@ -92,6 +112,13 @@ func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, ema
 		return nil, fmt.Errorf("update user %d: %w", id, err)
 	}
 	return r.Get(ctx, entity.ID)
+}
+
+func (r *repositoryImpl) SetPasswordHash(ctx context.Context, id int, passwordHash string) error {
+	if _, err := r.client.User.UpdateOneID(id).SetPasswordHash(passwordHash).Save(ctx); err != nil {
+		return fmt.Errorf("change password for user %d: %w", id, err)
+	}
+	return nil
 }
 
 func (r *repositoryImpl) UpdateProfile(ctx context.Context, id int, input ProfileInput) (*ent.User, error) {

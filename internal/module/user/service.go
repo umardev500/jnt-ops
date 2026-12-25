@@ -2,12 +2,15 @@ package user
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"net/mail"
 	"strings"
 
+	"github.com/go-playground/validator/v10"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/umardev500/jnt-ops/internal/ent"
@@ -15,6 +18,9 @@ import (
 )
 
 var ErrInvalidInput = errors.New("invalid user input")
+var ErrInvalidCurrentPassword = errors.New("current password is incorrect")
+
+var userInputValidator = validator.New()
 
 type Service struct {
 	repo    Repository
@@ -60,19 +66,88 @@ func (s *Service) Get(ctx context.Context, id int) (User, error) {
 	return toUser(entity), nil
 }
 
-func (s *Service) Create(ctx context.Context, input UserInput) (User, error) {
-	if err := validateUserInput(&input, true); err != nil {
-		return User{}, err
+func (s *Service) Create(ctx context.Context, input UserInput) (CreatedUser, error) {
+	if err := validateCreateUserInput(&input); err != nil {
+		return CreatedUser{}, err
 	}
-	passwordHash, err := hashPassword(input.Password)
+	if input.Password != "" {
+		return CreatedUser{}, fmt.Errorf("%w: password is generated for new accounts", ErrInvalidInput)
+	}
+	if input.Name == "" {
+		input.Name = input.Username
+	}
+	temporaryPassword, err := newTemporaryPassword()
 	if err != nil {
-		return User{}, fmt.Errorf("hash user password: %w", err)
+		return CreatedUser{}, fmt.Errorf("generate temporary password: %w", err)
 	}
-	entity, err := s.repo.Create(ctx, input.Name, input.Username, input.Email, input.Age, input.Bio, input.Phone, input.JobTitle, passwordHash)
+	passwordHash, err := hashPassword(temporaryPassword)
 	if err != nil {
-		return User{}, fmt.Errorf("create user: %w", err)
+		return CreatedUser{}, fmt.Errorf("hash user password: %w", err)
 	}
-	return toUser(entity), nil
+	entity, err := s.repo.Create(ctx, input.Name, input.Username, input.Email, input.Age, input.Bio, input.Phone, input.JobTitle, passwordHash, input.RoleIDs)
+	if err != nil {
+		return CreatedUser{}, fmt.Errorf("create user: %w", err)
+	}
+	return CreatedUser{User: toUser(entity), TemporaryPassword: temporaryPassword}, nil
+}
+
+func newTemporaryPassword() (string, error) {
+	bytes := make([]byte, 32)
+	if _, err := rand.Read(bytes); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(bytes), nil
+}
+
+func (s *Service) ChangePassword(ctx context.Context, id int, input ChangePasswordInput) error {
+	if id <= 0 {
+		return fmt.Errorf("%w: id must be positive", ErrInvalidInput)
+	}
+	if err := userInputValidator.Struct(input); err != nil {
+		return fmt.Errorf("%w: current_password and new_password must be at least 8 characters", ErrInvalidInput)
+	}
+	credentials, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return fmt.Errorf("get user %d for password change: %w", id, err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(credentials.PasswordHash), []byte(input.CurrentPassword)) != nil {
+		return ErrInvalidCurrentPassword
+	}
+	if input.CurrentPassword == input.NewPassword {
+		return fmt.Errorf("%w: new password must differ from current password", ErrInvalidInput)
+	}
+	hash, err := hashPassword(input.NewPassword)
+	if err != nil {
+		return fmt.Errorf("hash new password: %w", err)
+	}
+	return s.repo.SetPasswordHash(ctx, id, hash)
+}
+
+func validateCreateUserInput(input *UserInput) error {
+	input.Name = strings.TrimSpace(input.Name)
+	input.Username = strings.ToLower(strings.TrimSpace(input.Username))
+	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	input.Bio = strings.TrimSpace(input.Bio)
+	input.Phone = strings.TrimSpace(input.Phone)
+	input.JobTitle = strings.TrimSpace(input.JobTitle)
+	seenRoleIDs := make(map[int]struct{}, len(input.RoleIDs))
+	for _, roleID := range input.RoleIDs {
+		if _, exists := seenRoleIDs[roleID]; exists {
+			return fmt.Errorf("%w: role_ids cannot contain duplicates", ErrInvalidInput)
+		}
+		seenRoleIDs[roleID] = struct{}{}
+	}
+	err := userInputValidator.Struct(input)
+	if err == nil {
+		return nil
+	}
+	var validationErrors validator.ValidationErrors
+	if errors.As(err, &validationErrors) {
+		fieldErr := validationErrors[0]
+		field := strings.ToLower(fieldErr.Field())
+		return fmt.Errorf("%w: %s is invalid (%s)", ErrInvalidInput, field, fieldErr.Tag())
+	}
+	return fmt.Errorf("%w: user fields are invalid", ErrInvalidInput)
 }
 
 func (s *Service) Update(ctx context.Context, id int, input UserInput) (User, error) {
@@ -171,7 +246,7 @@ func validateUserInput(input *UserInput, requirePassword bool) error {
 	if err != nil || parsed.Address != input.Email {
 		return fmt.Errorf("%w: email must be a valid address", ErrInvalidInput)
 	}
-	if input.Age <= 0 {
+	if input.Age != nil && *input.Age <= 0 {
 		return fmt.Errorf("%w: age must be positive", ErrInvalidInput)
 	}
 	if len(input.Bio) > 500 || len(input.Phone) > 50 || len(input.JobTitle) > 100 {

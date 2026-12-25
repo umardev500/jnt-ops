@@ -1,14 +1,25 @@
 package user
 
 type UserInput struct {
-	Name     string `json:"name"`
-	Username string `json:"username"`
-	Email    string `json:"email"`
-	Age      int    `json:"age"`
-	Bio      string `json:"bio"`
-	Phone    string `json:"phone"`
-	JobTitle string `json:"job_title"`
-	Password string `json:"password,omitempty"`
+	Name     string `json:"name" validate:"omitempty,max=100"`
+	Username string `json:"username" validate:"required,min=3,max=50"`
+	Email    string `json:"email" validate:"required,email,max=254"`
+	Age      *int   `json:"age,omitempty" validate:"omitempty,gt=0"`
+	Bio      string `json:"bio" validate:"max=500"`
+	Phone    string `json:"phone" validate:"required,max=50"`
+	JobTitle string `json:"job_title" validate:"max=100"`
+	Password string `json:"password,omitempty" validate:"omitempty,min=8,max=72"`
+	RoleIDs  []int  `json:"role_ids" validate:"required,min=1,dive,gt=0"`
+}
+
+type CreatedUser struct {
+	User
+	TemporaryPassword string `json:"temporary_password"`
+}
+
+type ChangePasswordInput struct {
+	CurrentPassword string `json:"current_password" validate:"required,min=8,max=72"`
+	NewPassword     string `json:"new_password" validate:"required,min=8,max=72"`
 }
 
 type ProfileInput struct {
@@ -33,7 +44,7 @@ type User struct {
 	Name      string  `json:"name"`
 	Username  string  `json:"username"`
 	Email     string  `json:"email"`
-	Age       int     `json:"age"`
+	Age       *int    `json:"age,omitempty"`
 	Bio       string  `json:"bio"`
 	AvatarURL *string `json:"avatar_url,omitempty"`
 	Phone     string  `json:"phone"`

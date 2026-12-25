@@ -69,6 +69,8 @@ User endpoints:
 - `POST /api/users`
 - `PUT /api/users/:id`
 - `DELETE /api/users/:id`
+- User creation requires `username`, `email`, `phone`, and at least one `role_ids` value. The API generates a random temporary password and returns it once with the created user. A missing display name is filled from the username; age and other profile fields are optional.
+- `PUT /api/users/me/password` lets the authenticated user replace their temporary password using `current_password` and `new_password`.
 - `GET /api/users/me` returns the authenticated user's profile.
 - `PUT /api/users/me/profile` updates `name`, `bio`, `phone`, and `job_title` for the authenticated user. Name is required; bio, phone, and job title can be empty.
 - `PUT /api/users/me/avatar` accepts multipart form data with an `avatar` file (JPEG, PNG, or WebP, up to 5 MB). The returned `avatar_url` is directly fetchable, for example `http://localhost:3001/uploads/avatars/1/<filename>`; the app serves these files through its static `/uploads` route. Other modules can use the shared upload service with their own category, size limit, and allowed media types.

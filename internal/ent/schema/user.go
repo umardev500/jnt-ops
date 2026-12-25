@@ -26,6 +26,8 @@ func (User) Fields() []ent.Field {
 			NotEmpty().
 			Sensitive(),
 		field.Int("age").
+			Optional().
+			Nillable().
 			Positive(),
 		field.String("bio").
 			Default(""),

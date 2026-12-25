@@ -86,20 +86,20 @@ Authorization: Bearer {{accessToken}}
 # @name createUser
 POST {{baseUrl}}/api/users
 Content-Type: application/json
+Authorization: Bearer {{accessToken}}
 
 {
-  "name": "REST Client User",
-  "username": "rest-client-user",
-  "email": "rest-client-user@example.test",
-  "age": 30,
+  "username": "rest-client-user2",
+  "email": "rest-client-user2@example.test",
   "bio": "Keeps scanner operations moving smoothly.",
   "phone": "+1-555-0123",
   "job_title": "Warehouse Operator",
-  "password": "rest-client-password"
+  "role_ids": [{{seedRoleId}}]
 }
 
 ### Capture the ID returned by createUser for the following calls
 @userId = {{createUser.response.body.$.id}}
+@temporaryPassword = {{createUser.response.body.$.temporary_password}}
 
 ### Get the user created above
 GET {{baseUrl}}/api/users/{{userId}}
@@ -121,6 +121,28 @@ Authorization: Bearer {{accessToken}}
   "job_title": "Senior Warehouse Operator"
 }
 
-### Delete a user
+### Log in as the newly created user with the one-time temporary password
+# @name loginCreatedUser
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "rest-client-user",
+  "password": "{{temporaryPassword}}"
+}
+
+@createdUserToken = {{loginCreatedUser.response.body.$.access_token}}
+
+### Change the temporary password after first login
+PUT {{baseUrl}}/api/users/me/password
+Content-Type: application/json
+Authorization: Bearer {{createdUserToken}}
+
+{
+  "current_password": "{{temporaryPassword}}",
+  "new_password": "rest-client-new-password"
+}
+
+### Delete the created user
 DELETE {{baseUrl}}/api/users/{{userId}}
 Authorization: Bearer {{accessToken}}

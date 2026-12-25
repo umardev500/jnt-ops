@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/ent"
@@ -25,6 +26,7 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string)
 	router.Get("/hello", h.Hello)
 	router.Get("/users/me", h.GetOwnProfile)
 	router.Put("/users/me/profile", h.UpdateOwnProfile)
+	router.Put("/users/me/password", h.ChangeOwnPassword)
 	router.Put("/users/me/avatar", h.UploadOwnAvatar)
 	router.Get("/users", guard("users", "read"), h.List)
 	router.Get("/users/:id", guard("users", "read"), h.Get)
@@ -59,6 +61,21 @@ func (h *Handler) UpdateOwnProfile(c fiber.Ctx) error {
 		return userError(err, "failed to update profile")
 	}
 	return c.JSON(profile)
+}
+
+func (h *Handler) ChangeOwnPassword(c fiber.Ctx) error {
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	var input ChangePasswordInput
+	if err := decodeBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	if err := h.service.ChangePassword(c.Context(), claims.UserID, input); err != nil {
+		return userError(err, "failed to change password")
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 func (h *Handler) UploadOwnAvatar(c fiber.Ctx) error {
@@ -183,6 +200,8 @@ func decodeBody(c fiber.Ctx, destination any) error {
 
 func userError(err error, message string) error {
 	switch {
+	case errors.Is(err, ErrInvalidCurrentPassword):
+		return fiber.NewError(fiber.StatusUnauthorized, err.Error())
 	case errors.Is(err, ErrInvalidInput):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	case errors.Is(err, upload.ErrInvalidImage):
@@ -190,7 +209,15 @@ func userError(err error, message string) error {
 	case ent.IsNotFound(err):
 		return fiber.NewError(fiber.StatusNotFound, "user not found")
 	case ent.IsConstraintError(err):
-		return fiber.NewError(fiber.StatusConflict, "email already exists")
+		constraint := strings.ToLower(err.Error())
+		switch {
+		case strings.Contains(constraint, "username"):
+			return fiber.NewError(fiber.StatusConflict, "username already exists")
+		case strings.Contains(constraint, "email"):
+			return fiber.NewError(fiber.StatusConflict, "email already exists")
+		default:
+			return fiber.NewError(fiber.StatusConflict, "username or email already exists")
+		}
 	default:
 		return fiber.NewError(fiber.StatusInternalServerError, message)
 	}
