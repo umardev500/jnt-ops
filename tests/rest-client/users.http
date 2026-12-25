@@ -1,7 +1,7 @@
 @baseUrl = http://localhost:3001
 @seedUserId = 1
 @seedRoleId = 1
-@pageSize = 20
+@pageSize = 1
 
 ### Log in as the seeded development user
 # @name login
@@ -51,24 +51,24 @@ Content-Type: image/png
 --RestClientBoundary--
 
 ### List users without filters
+# @name usersFirstPage
 GET {{baseUrl}}/api/users?limit={{pageSize}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Search users by name, username, email, or profile fields
-# @name usersFirstPage
 GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Get the next users page
 # @name usersSecondPage
-GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer&cursor={{usersFirstPage.response.body.$.meta.next_cursor}}
+GET {{baseUrl}}/api/users?limit={{pageSize}}&cursor={{usersFirstPage.response.body.$.meta.next_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Return to the previous users page
-GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer&cursor={{usersSecondPage.response.body.$.meta.prev_cursor}}
+GET {{baseUrl}}/api/users?limit={{pageSize}}&cursor={{usersSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

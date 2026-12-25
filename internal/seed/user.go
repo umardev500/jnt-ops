@@ -52,6 +52,9 @@ func SeedDevelopmentUser(ctx context.Context, client *ent.Client, password strin
 			SetUsername(developmentUsername).
 			SetEmail(developmentUserEmail).
 			SetAge(developmentUserAge).
+			SetBio("Coordinates scanner operations and manages the development environment.").
+			SetPhone("+1-555-0100").
+			SetJobTitle("Operations Administrator").
 			SetPasswordHash(string(passwordHash)).
 			AddRoles(admin).
 			Save(ctx)
@@ -73,6 +76,26 @@ func SeedDevelopmentUser(ctx context.Context, client *ent.Client, password strin
 			if _, err := developmentUser.Update().SetPasswordHash(string(passwordHash)).Save(ctx); err != nil {
 				_ = tx.Rollback()
 				return fmt.Errorf("set development user password: %w", err)
+			}
+		}
+		profileUpdate := developmentUser.Update()
+		profileChanged := false
+		if developmentUser.Bio == "" {
+			profileUpdate.SetBio("Coordinates scanner operations and manages the development environment.")
+			profileChanged = true
+		}
+		if developmentUser.Phone == "" {
+			profileUpdate.SetPhone("+1-555-0100")
+			profileChanged = true
+		}
+		if developmentUser.JobTitle == "" {
+			profileUpdate.SetJobTitle("Operations Administrator")
+			profileChanged = true
+		}
+		if profileChanged {
+			if _, err := profileUpdate.Save(ctx); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("populate development user profile: %w", err)
 			}
 		}
 		roleIDs, err := developmentUser.QueryRoles().IDs(ctx)
