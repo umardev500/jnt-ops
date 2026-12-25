@@ -132,6 +132,8 @@ func eventFromRequest(c fiber.Ctx, actorID, statusCode int) Event {
 	if len(segments) > resourceIndex+2 {
 		last := segments[len(segments)-1]
 		switch last {
+		case "hard":
+			action = "hard_delete"
 		case "checkout", "return":
 			action = last
 		case "permissions", "roles", "status":

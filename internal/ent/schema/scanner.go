@@ -24,6 +24,8 @@ func (Scanner) Fields() []ent.Field {
 		field.String("product").Default(""),
 		field.String("android_version").Default(""),
 		field.Int("sdk_int").Default(0).NonNegative(),
+		field.Time("deleted_at").Optional().Nillable(),
+		field.Int("deleted_by_id").Optional().Nillable().Positive(),
 		field.Enum("status").
 			Values("available", "in_use", "maintenance", "broken").
 			Default("available"),

@@ -15,7 +15,9 @@ type Repository interface {
 	Update(context.Context, int, ScannerInput) (*ent.Scanner, error)
 	Patch(context.Context, int, ScannerPatchInput) (*ent.Scanner, error)
 	SetStatus(context.Context, int, string) (*ent.Scanner, error)
-	Delete(context.Context, int) error
+	SoftDelete(context.Context, int, int) error
+	HardDelete(context.Context, int) error
+	Restore(context.Context, int) (*ent.Scanner, error)
 	History(context.Context, int, pagination.Params, HistoryFilters) ([]*ent.ScannerTransaction, error)
 	Checkout(context.Context, int, int) (*ent.ScannerTransaction, error)
 	Return(context.Context, int, int) (*ent.ScannerTransaction, error)

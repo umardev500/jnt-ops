@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/ent"
@@ -37,6 +38,8 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	scanners.Put("/:id", guard("scanners", "update"), h.Update)
 	scanners.Patch("/:id", guard("scanners", "update"), h.Patch)
 	scanners.Patch("/:id/status", guard("scanners", "update"), h.SetStatus)
+	scanners.Patch("/:id/restore", guard("scanners", "update"), h.Restore)
+	scanners.Delete("/:id/hard", guard("scanners", "hard_delete"), h.HardDelete)
 	scanners.Delete("/:id", guard("scanners", "delete"), h.Delete)
 }
 
@@ -129,6 +132,13 @@ func (h *Handler) List(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
 	filters := ListFilters{Status: c.Query("status")}
+	if value := c.Query("deleted"); value != "" {
+		deleted, parseErr := strconv.ParseBool(value)
+		if parseErr != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "deleted must be true or false")
+		}
+		filters.Deleted = &deleted
+	}
 	items, err := h.service.List(c.Context(), page, filters)
 	if err != nil {
 		return scannerError(err, "failed to list scanners")
@@ -177,6 +187,9 @@ func (h *Handler) Update(c fiber.Ctx) error {
 }
 
 func (h *Handler) Patch(c fiber.Ctx) error {
+	// dummy sleep
+	// time.Sleep(5 * time.Second)
+
 	id, err := parseScannerID(c.Params("id"))
 	if err != nil {
 		return err
@@ -209,14 +222,47 @@ func (h *Handler) SetStatus(c fiber.Ctx) error {
 }
 
 func (h *Handler) Delete(c fiber.Ctx) error {
+	// dummy sleep
+	time.Sleep(2 * time.Second)
+
 	id, err := parseScannerID(c.Params("id"))
 	if err != nil {
 		return err
 	}
-	if err := h.service.Delete(c.Context(), id); err != nil {
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	if err := h.service.SoftDelete(c.Context(), id, claims.UserID); err != nil {
 		return scannerError(err, "failed to delete scanner")
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) HardDelete(c fiber.Ctx) error {
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	if err := h.service.HardDelete(c.Context(), id); err != nil {
+		return scannerError(err, "failed to permanently delete scanner")
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) Restore(c fiber.Ctx) error {
+	// dummy sleep
+	time.Sleep(2 * time.Second)
+
+	id, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	item, err := h.service.Restore(c.Context(), id)
+	if err != nil {
+		return scannerError(err, "failed to restore scanner")
+	}
+	return c.JSON(item)
 }
 
 func (h *Handler) History(c fiber.Ctx) error {

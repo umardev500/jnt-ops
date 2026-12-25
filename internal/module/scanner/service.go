@@ -22,6 +22,10 @@ func NewService(repository Repository) *Service {
 
 func (s *Service) List(ctx context.Context, page pagination.Params, filters ListFilters) (pagination.Page[Scanner], error) {
 	filters.Status = strings.TrimSpace(filters.Status)
+	if filters.Deleted == nil {
+		active := false
+		filters.Deleted = &active
+	}
 	switch filters.Status {
 	case "", "available", "in_use", "maintenance", "broken":
 	default:
@@ -217,14 +221,35 @@ func (s *Service) SetStatus(ctx context.Context, id int, status string) (Scanner
 	return toScanner(entity), nil
 }
 
-func (s *Service) Delete(ctx context.Context, id int) error {
+func (s *Service) SoftDelete(ctx context.Context, id, actorID int) error {
+	if id <= 0 || actorID <= 0 {
+		return fmt.Errorf("%w: scanner and actor ids must be positive", ErrInvalidInput)
+	}
+	if err := s.repository.SoftDelete(ctx, id, actorID); err != nil {
+		return fmt.Errorf("soft delete scanner %d: %w", id, err)
+	}
+	return nil
+}
+
+func (s *Service) HardDelete(ctx context.Context, id int) error {
 	if id <= 0 {
 		return fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
 	}
-	if err := s.repository.Delete(ctx, id); err != nil {
-		return fmt.Errorf("delete scanner %d: %w", id, err)
+	if err := s.repository.HardDelete(ctx, id); err != nil {
+		return fmt.Errorf("hard delete scanner %d: %w", id, err)
 	}
 	return nil
+}
+
+func (s *Service) Restore(ctx context.Context, id int) (Scanner, error) {
+	if id <= 0 {
+		return Scanner{}, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
+	}
+	entity, err := s.repository.Restore(ctx, id)
+	if err != nil {
+		return Scanner{}, fmt.Errorf("restore scanner %d: %w", id, err)
+	}
+	return toScanner(entity), nil
 }
 
 func (s *Service) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) (pagination.Page[UsageTransaction], error) {
@@ -310,6 +335,8 @@ func toScanner(entity *ent.Scanner) Scanner {
 	result.Product = entity.Product
 	result.AndroidVersion = entity.AndroidVersion
 	result.SDKInt = entity.SdkInt
+	result.DeletedAt = entity.DeletedAt
+	result.DeletedByID = entity.DeletedByID
 	for _, transaction := range entity.Edges.Transactions {
 		user, err := transaction.Edges.UserOrErr()
 		if err != nil {

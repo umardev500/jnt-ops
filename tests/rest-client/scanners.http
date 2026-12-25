@@ -163,3 +163,34 @@ Authorization: Bearer {{accessToken}}
   "android_version": "14",
   "sdk_int": 34
 }
+
+### Soft delete the scanner and retain its history
+DELETE {{baseUrl}}/api/scanners/{{scannerId}}
+Authorization: Bearer {{accessToken}}
+
+### List soft deleted scanners and see who deleted them
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&deleted=true
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Restore the soft deleted scanner
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}/restore
+Authorization: Bearer {{accessToken}}
+
+### Create an unused scanner for the permanent delete example
+# @name createHardDeleteScanner
+POST {{baseUrl}}/api/scanners
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "asset_tag": "SCN-HARD-DELETE-001",
+  "name": "Temporary Scanner"
+}
+
+### Capture the temporary scanner ID
+@hardDeleteScannerId = {{createHardDeleteScanner.response.body.$.id}}
+
+### Permanently delete the unused scanner
+DELETE {{baseUrl}}/api/scanners/{{hardDeleteScannerId}}/hard
+Authorization: Bearer {{accessToken}}

@@ -55,6 +55,11 @@ func (r *entRepository) List(ctx context.Context, page pagination.Params, filter
 	if filters.Status != "" {
 		query.Where(scanner.StatusEQ(scanner.Status(filters.Status)))
 	}
+	if filters.Deleted != nil && *filters.Deleted {
+		query.Where(scanner.DeletedAtNotNil())
+	} else {
+		query.Where(scanner.DeletedAtIsNil())
+	}
 	if page.BeforeID > 0 {
 		query.Where(scanner.IDLT(page.BeforeID))
 	}
@@ -72,7 +77,7 @@ func (r *entRepository) Get(ctx context.Context, id int) (*ent.Scanner, error) {
 
 func (r *entRepository) GetByAndroidID(ctx context.Context, androidID string) (*ent.Scanner, error) {
 	return r.client.Scanner.Query().
-		Where(scanner.AndroidIDEQ(androidID)).
+		Where(scanner.AndroidIDEQ(androidID), scanner.DeletedAtIsNil()).
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
 			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
 		}).
@@ -102,7 +107,7 @@ func (r *entRepository) Create(ctx context.Context, input ScannerInput) (*ent.Sc
 }
 
 func (r *entRepository) Update(ctx context.Context, id int, input ScannerInput) (*ent.Scanner, error) {
-	update := r.client.Scanner.UpdateOneID(id).SetAssetTag(input.AssetTag).SetName(input.Name)
+	update := r.client.Scanner.UpdateOneID(id).Where(scanner.DeletedAtIsNil()).SetAssetTag(input.AssetTag).SetName(input.Name)
 	if input.Model == "" {
 		update.ClearModel()
 	} else {
@@ -127,7 +132,7 @@ func (r *entRepository) Update(ctx context.Context, id int, input ScannerInput) 
 }
 
 func (r *entRepository) Patch(ctx context.Context, id int, input ScannerPatchInput) (*ent.Scanner, error) {
-	update := r.client.Scanner.UpdateOneID(id)
+	update := r.client.Scanner.UpdateOneID(id).Where(scanner.DeletedAtIsNil())
 	if input.AssetTag != nil {
 		update.SetAssetTag(*input.AssetTag)
 	}
@@ -186,7 +191,7 @@ func (r *entRepository) SetStatus(ctx context.Context, id int, status string) (*
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.Client().Scanner.Query().Where(scanner.ID(id)).Only(ctx); err != nil {
+	if _, err := tx.Client().Scanner.Query().Where(scanner.ID(id), scanner.DeletedAtIsNil()).Only(ctx); err != nil {
 		return nil, fmt.Errorf("find scanner %d: %w", id, err)
 	}
 	activeMaintenance, err := tx.Client().ScannerMaintenance.Query().Where(
@@ -214,7 +219,53 @@ func (r *entRepository) SetStatus(ctx context.Context, id int, status string) (*
 	return r.Get(ctx, id)
 }
 
-func (r *entRepository) Delete(ctx context.Context, id int) error {
+func (r *entRepository) SoftDelete(ctx context.Context, id, actorID int) error {
+	tx, err := r.client.Tx(ctx)
+	if err != nil {
+		return fmt.Errorf("begin scanner soft delete: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	entity, err := tx.Client().Scanner.Query().Where(scanner.ID(id), scanner.DeletedAtIsNil()).Only(ctx)
+	if err != nil {
+		return fmt.Errorf("find active scanner %d: %w", id, err)
+	}
+	if entity.Status == scanner.StatusInUse {
+		return ErrUnavailable
+	}
+	activeCheckout, err := tx.Client().ScannerTransaction.Query().Where(
+		scannertransaction.ReturnedAtIsNil(),
+		scannertransaction.HasScannerWith(scanner.ID(id)),
+	).Exist(ctx)
+	if err != nil {
+		return fmt.Errorf("check active checkout for scanner %d: %w", id, err)
+	}
+	if activeCheckout {
+		return ErrUnavailable
+	}
+	activeMaintenance, err := tx.Client().ScannerMaintenance.Query().Where(
+		scannermaintenance.HasScannerWith(scanner.ID(id)),
+		scannermaintenance.StatusIn(scannermaintenance.StatusReported, scannermaintenance.StatusInProgress),
+	).Exist(ctx)
+	if err != nil {
+		return fmt.Errorf("check active maintenance for scanner %d: %w", id, err)
+	}
+	if activeMaintenance {
+		return ErrActiveMaintenance
+	}
+	if _, err := tx.Client().Scanner.UpdateOneID(id).Where(scanner.DeletedAtIsNil()).
+		SetDeletedAt(time.Now().UTC()).
+		SetDeletedByID(actorID).
+		Save(ctx); err != nil {
+		return fmt.Errorf("soft delete scanner %d: %w", id, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit scanner soft delete: %w", err)
+	}
+	return nil
+}
+
+func (r *entRepository) HardDelete(ctx context.Context, id int) error {
 	entity, err := r.client.Scanner.Query().Where(scanner.ID(id)).Only(ctx)
 	if err != nil {
 		return fmt.Errorf("find scanner %d: %w", id, err)
@@ -237,9 +288,19 @@ func (r *entRepository) Delete(ctx context.Context, id int) error {
 		return ErrHasHistory
 	}
 	if err := r.client.Scanner.DeleteOneID(id).Exec(ctx); err != nil {
-		return fmt.Errorf("delete scanner %d: %w", id, err)
+		return fmt.Errorf("hard delete scanner %d: %w", id, err)
 	}
 	return nil
+}
+
+func (r *entRepository) Restore(ctx context.Context, id int) (*ent.Scanner, error) {
+	if _, err := r.client.Scanner.UpdateOneID(id).Where(scanner.DeletedAtNotNil()).
+		ClearDeletedAt().
+		ClearDeletedByID().
+		Save(ctx); err != nil {
+		return nil, fmt.Errorf("restore scanner %d: %w", id, err)
+	}
+	return r.Get(ctx, id)
 }
 
 func (r *entRepository) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) ([]*ent.ScannerTransaction, error) {
@@ -306,7 +367,7 @@ func (r *entRepository) ReportMaintenance(ctx context.Context, scannerID, report
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID)).Only(ctx)
+	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID), scanner.DeletedAtIsNil()).Only(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find scanner %d: %w", scannerID, err)
 	}
@@ -324,6 +385,7 @@ func (r *entRepository) ReportMaintenance(ctx context.Context, scannerID, report
 		return nil, ErrActiveMaintenance
 	}
 	if _, err := tx.Client().Scanner.UpdateOneID(scannerID).
+		Where(scanner.DeletedAtIsNil()).
 		Where(scanner.StatusNEQ(scanner.StatusInUse)).
 		SetStatus(scanner.StatusMaintenance).
 		Save(ctx); err != nil {
@@ -424,7 +486,7 @@ func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int) (*e
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID)).Only(ctx)
+	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID), scanner.DeletedAtIsNil()).Only(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find scanner %d: %w", scannerID, err)
 	}
@@ -432,6 +494,7 @@ func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int) (*e
 		return nil, ErrUnavailable
 	}
 	if _, err := tx.Client().Scanner.UpdateOneID(scannerID).
+		Where(scanner.DeletedAtIsNil()).
 		Where(scanner.StatusEQ(scanner.StatusAvailable)).
 		SetStatus(scanner.StatusInUse).
 		Save(ctx); err != nil {
@@ -460,7 +523,7 @@ func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (*ent
 	active, err := tx.Client().ScannerTransaction.Query().
 		Where(
 			scannertransaction.ReturnedAtIsNil(),
-			scannertransaction.HasScannerWith(scanner.ID(scannerID)),
+			scannertransaction.HasScannerWith(scanner.ID(scannerID), scanner.DeletedAtIsNil()),
 		).
 		WithUser().
 		WithScanner().
@@ -478,7 +541,7 @@ func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (*ent
 	if owner.ID != userID {
 		return nil, ErrCheckoutOwnerMismatch
 	}
-	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID)).Only(ctx)
+	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID), scanner.DeletedAtIsNil()).Only(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find scanner %d: %w", scannerID, err)
 	}
@@ -486,7 +549,7 @@ func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (*ent
 	if _, err := active.Update().SetReturnedAt(returnedAt).Save(ctx); err != nil {
 		return nil, fmt.Errorf("record scanner return: %w", err)
 	}
-	if _, err := tx.Client().Scanner.UpdateOneID(device.ID).SetStatus(scanner.StatusAvailable).Save(ctx); err != nil {
+	if _, err := tx.Client().Scanner.UpdateOneID(device.ID).Where(scanner.DeletedAtIsNil()).SetStatus(scanner.StatusAvailable).Save(ctx); err != nil {
 		return nil, fmt.Errorf("mark scanner available: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
