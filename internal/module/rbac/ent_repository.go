@@ -45,8 +45,11 @@ func (r *entRepository) ListFeatures(ctx context.Context, page pagination.Params
 	return query.Order(order).Limit(page.Limit + 1).All(ctx)
 }
 
-func (r *entRepository) ListRoles(ctx context.Context, page pagination.Params) ([]*ent.Role, error) {
-	query := r.client.Role.Query().WithPermissions()
+func (r *entRepository) ListRoles(ctx context.Context, page pagination.Params, includePermissions bool) ([]*ent.Role, error) {
+	query := r.client.Role.Query()
+	if includePermissions {
+		query.WithPermissions()
+	}
 	if page.Search != "" {
 		query.Where(role.Or(
 			role.NameContainsFold(page.Search),

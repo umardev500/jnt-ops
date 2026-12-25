@@ -89,7 +89,14 @@ func (h *Handler) ListRoles(c fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	roles, err := h.service.ListRoles(c.Context(), page)
+	includePermissions := true
+	if value := c.Query("include_permissions"); value != "" {
+		includePermissions, err = strconv.ParseBool(value)
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "include_permissions must be true or false")
+		}
+	}
+	roles, err := h.service.ListRoles(c.Context(), page, includePermissions)
 	if err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, "failed to list RBAC roles")
 	}

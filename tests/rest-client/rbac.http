@@ -43,20 +43,25 @@ Authorization: Bearer {{accessToken}}
   "enabled": false
 }
 
-### List roles and permissions
+### List roles without permission details
 # @name rolesFirstPage
-GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&include_permissions=false
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### List roles with permission details
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&include_permissions=true
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Get the next roles page
 # @name rolesSecondPage
-GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&cursor={{rolesFirstPage.response.body.$.meta.next_cursor}}
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&include_permissions=false&cursor={{rolesFirstPage.response.body.$.meta.next_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Return to the previous roles page
-GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&cursor={{rolesSecondPage.response.body.$.meta.prev_cursor}}
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&include_permissions=false&cursor={{rolesSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

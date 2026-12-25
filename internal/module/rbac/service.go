@@ -37,8 +37,8 @@ func (s *Service) ListFeatures(ctx context.Context, page pagination.Params, enab
 	return pagination.BuildCursor(result, page, func(feature Feature) int { return feature.ID }), nil
 }
 
-func (s *Service) ListRoles(ctx context.Context, page pagination.Params) (pagination.CursorPage[Role], error) {
-	entities, err := s.repository.ListRoles(ctx, page)
+func (s *Service) ListRoles(ctx context.Context, page pagination.Params, includePermissions bool) (pagination.CursorPage[Role], error) {
+	entities, err := s.repository.ListRoles(ctx, page, includePermissions)
 	if err != nil {
 		return pagination.CursorPage[Role]{}, fmt.Errorf("list RBAC roles: %w", err)
 	}
@@ -144,14 +144,16 @@ func toFeature(entity *ent.Feature) Feature {
 		Name:        entity.Name,
 		Description: entity.Description,
 		Enabled:     entity.Enabled,
-		Permissions: make([]Permission, 0, len(entity.Edges.Permissions)),
 	}
-	for _, permission := range entity.Edges.Permissions {
-		result.Permissions = append(result.Permissions, Permission{
-			ID:          permission.ID,
-			Name:        permission.Name,
-			Description: permission.Description,
-		})
+	if entity.Edges.Permissions != nil {
+		result.Permissions = make([]Permission, 0, len(entity.Edges.Permissions))
+		for _, permission := range entity.Edges.Permissions {
+			result.Permissions = append(result.Permissions, Permission{
+				ID:          permission.ID,
+				Name:        permission.Name,
+				Description: permission.Description,
+			})
+		}
 	}
 	return result
 }
