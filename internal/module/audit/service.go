@@ -32,10 +32,10 @@ func (s *Service) Record(ctx context.Context, event Event) error {
 	return nil
 }
 
-func (s *Service) List(ctx context.Context, page pagination.Params, filters Filters) (pagination.Page[Event], error) {
+func (s *Service) List(ctx context.Context, page pagination.Params, filters Filters) (pagination.CursorPage[Event], error) {
 	entities, err := s.repository.List(ctx, page, filters)
 	if err != nil {
-		return pagination.Page[Event]{}, fmt.Errorf("list audit events: %w", err)
+		return pagination.CursorPage[Event]{}, fmt.Errorf("list audit events: %w", err)
 	}
 	items := make([]Event, 0, len(entities))
 	for _, entity := range entities {
@@ -53,7 +53,7 @@ func (s *Service) List(ctx context.Context, page pagination.Params, filters Filt
 			CreatedAt:  entity.CreatedAt,
 		})
 	}
-	return pagination.Build(items, page.Limit, func(event Event) int { return event.ID }), nil
+	return pagination.BuildCursor(items, page, func(event Event) int { return event.ID }), nil
 }
 
 // Middleware records authenticated state-changing API requests. It deliberately

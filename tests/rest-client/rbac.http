@@ -18,7 +18,19 @@ Content-Type: application/json
 @accessToken = {{login.response.body.$.access_token}}
 
 ### List features and permissions
+# @name featuresFirstPage
 GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&q=scanner&enabled=true
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next features page
+# @name featuresSecondPage
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&q=scanner&enabled=true&cursor={{featuresFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous features page
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&q=scanner&enabled=true&cursor={{featuresSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -32,7 +44,19 @@ Authorization: Bearer {{accessToken}}
 }
 
 ### List roles and permissions
+# @name rolesFirstPage
 GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next roles page
+# @name rolesSecondPage
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&cursor={{rolesFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous roles page
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&cursor={{rolesSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

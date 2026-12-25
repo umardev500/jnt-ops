@@ -65,5 +65,12 @@ func (r *entRepository) List(ctx context.Context, page pagination.Params, filter
 	if page.BeforeID > 0 {
 		query.Where(auditevent.IDLT(page.BeforeID))
 	}
-	return query.Order(auditevent.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
+	if page.AfterID > 0 {
+		query.Where(auditevent.IDGT(page.AfterID))
+	}
+	order := auditevent.ByID(sql.OrderDesc())
+	if page.Backward {
+		order = auditevent.ByID(sql.OrderAsc())
+	}
+	return query.Order(order).Limit(page.Limit + 1).All(ctx)
 }

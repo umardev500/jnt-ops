@@ -1,5 +1,5 @@
 @baseUrl = http://localhost:3001
-@pageSize = 20
+@pageSize = 1
 
 ### Log in as the seeded development user
 # @name login
@@ -15,7 +15,19 @@ Content-Type: application/json
 @accessToken = {{login.response.body.$.access_token}}
 
 ### List scanners
+# @name scannersFirstPage
 GET {{baseUrl}}/api/scanners?limit={{pageSize}}&q=warehouse&status=available
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next scanner page
+# @name scannersSecondPage
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&q=warehouse&status=available&cursor={{scannersFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous scanner page
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&q=warehouse&status=available&cursor={{scannersSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -64,7 +76,7 @@ POST {{baseUrl}}/api/scanners/{{scannerId}}/checkout
 Authorization: Bearer {{accessToken}}
 
 ### View complete checkout and return history
-GET {{baseUrl}}/api/scanners/{{scannerId}}/history?limit={{pageSize}}&active=false
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&scanner_id={{scannerId}}&active=false
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

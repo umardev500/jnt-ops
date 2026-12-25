@@ -34,19 +34,19 @@ func (s *Service) Hello(ctx context.Context) (string, error) {
 	return s.repo.Hello(ctx)
 }
 
-func (s *Service) List(ctx context.Context, page pagination.Params, filters ListFilters) (pagination.Page[User], error) {
+func (s *Service) List(ctx context.Context, page pagination.Params, filters ListFilters) (pagination.CursorPage[User], error) {
 	if filters.RoleID < 0 {
-		return pagination.Page[User]{}, fmt.Errorf("%w: role id cannot be negative", ErrInvalidInput)
+		return pagination.CursorPage[User]{}, fmt.Errorf("%w: role id cannot be negative", ErrInvalidInput)
 	}
 	entities, err := s.repo.List(ctx, page, filters)
 	if err != nil {
-		return pagination.Page[User]{}, fmt.Errorf("list users: %w", err)
+		return pagination.CursorPage[User]{}, fmt.Errorf("list users: %w", err)
 	}
 	result := make([]User, 0, len(entities))
 	for _, entity := range entities {
 		result = append(result, toUser(entity))
 	}
-	return pagination.Build(result, page.Limit, func(user User) int { return user.ID }), nil
+	return pagination.BuildCursor(result, page, func(user User) int { return user.ID }), nil
 }
 
 func (s *Service) Get(ctx context.Context, id int) (User, error) {

@@ -43,7 +43,14 @@ func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filte
 	if page.BeforeID > 0 {
 		query.Where(user.IDLT(page.BeforeID))
 	}
-	return query.Order(user.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
+	if page.AfterID > 0 {
+		query.Where(user.IDGT(page.AfterID))
+	}
+	order := user.ByID(sql.OrderDesc())
+	if page.Backward {
+		order = user.ByID(sql.OrderAsc())
+	}
+	return query.Order(order).Limit(page.Limit + 1).All(ctx)
 }
 
 func (r *repositoryImpl) Get(ctx context.Context, id int) (*ent.User, error) {

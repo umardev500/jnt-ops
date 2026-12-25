@@ -51,7 +51,19 @@ Content-Type: image/png
 --RestClientBoundary--
 
 ### List users
+# @name usersFirstPage
 GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next users page
+# @name usersSecondPage
+GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer&cursor={{usersFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous users page
+GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer&cursor={{usersSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

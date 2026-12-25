@@ -24,30 +24,30 @@ func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
 }
 
-func (s *Service) ListFeatures(ctx context.Context, page pagination.Params, enabled *bool) (pagination.Page[Feature], error) {
+func (s *Service) ListFeatures(ctx context.Context, page pagination.Params, enabled *bool) (pagination.CursorPage[Feature], error) {
 	features, err := s.repository.ListFeatures(ctx, page, enabled)
 	if err != nil {
-		return pagination.Page[Feature]{}, fmt.Errorf("list RBAC features: %w", err)
+		return pagination.CursorPage[Feature]{}, fmt.Errorf("list RBAC features: %w", err)
 	}
 
 	result := make([]Feature, 0, len(features))
 	for _, entity := range features {
 		result = append(result, toFeature(entity))
 	}
-	return pagination.Build(result, page.Limit, func(feature Feature) int { return feature.ID }), nil
+	return pagination.BuildCursor(result, page, func(feature Feature) int { return feature.ID }), nil
 }
 
-func (s *Service) ListRoles(ctx context.Context, page pagination.Params) (pagination.Page[Role], error) {
+func (s *Service) ListRoles(ctx context.Context, page pagination.Params) (pagination.CursorPage[Role], error) {
 	entities, err := s.repository.ListRoles(ctx, page)
 	if err != nil {
-		return pagination.Page[Role]{}, fmt.Errorf("list RBAC roles: %w", err)
+		return pagination.CursorPage[Role]{}, fmt.Errorf("list RBAC roles: %w", err)
 	}
 
 	result := make([]Role, 0, len(entities))
 	for _, entity := range entities {
 		result = append(result, toRole(entity))
 	}
-	return pagination.Build(result, page.Limit, func(role Role) int { return role.ID }), nil
+	return pagination.BuildCursor(result, page, func(role Role) int { return role.ID }), nil
 }
 
 func (s *Service) GetRole(ctx context.Context, id int) (Role, error) {

@@ -28,7 +28,8 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	scanners.Get("", guard("scanners", "read"), h.List)
 	scanners.Post("", guard("scanners", "create"), h.Create)
 	scanners.Get("/by-android-id/:androidId", guard("scanners", "read"), h.GetByAndroidID)
-	scanners.Get("/:id/history", guard("scanners", "read"), h.History)
+	scanners.Get("/history", guard("scanners", "read"), h.History)
+	scanners.Get("/:id/history", guard("scanners", "read"), h.HistoryByScanner)
 	scanners.Get("/:id/maintenance", guard("scanners", "read"), h.ListScannerMaintenance)
 	scanners.Post("/:id/maintenance", guard("scanners", "maintenance"), h.ReportMaintenance)
 	scanners.Patch("/:id/maintenance/:maintenanceId", guard("scanners", "maintenance"), h.UpdateMaintenance)
@@ -266,10 +267,18 @@ func (h *Handler) Restore(c fiber.Ctx) error {
 }
 
 func (h *Handler) History(c fiber.Ctx) error {
+	return h.listHistory(c, 0)
+}
+
+func (h *Handler) HistoryByScanner(c fiber.Ctx) error {
 	id, err := parseScannerID(c.Params("id"))
 	if err != nil {
 		return err
 	}
+	return h.listHistory(c, id)
+}
+
+func (h *Handler) listHistory(c fiber.Ctx, scannerID int) error {
 	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
@@ -292,7 +301,16 @@ func (h *Handler) History(c fiber.Ctx) error {
 		}
 		filters.Active = &active
 	}
-	items, err := h.service.History(c.Context(), id, page, filters)
+	if value := c.Query("scanner_id"); value != "" {
+		if scannerID != 0 {
+			return fiber.NewError(fiber.StatusBadRequest, "scanner_id cannot be combined with scanner-specific history")
+		}
+		scannerID, err = parseScannerID(value)
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "scanner_id must be a positive integer")
+		}
+	}
+	items, err := h.service.History(c.Context(), scannerID, page, filters)
 	if err != nil {
 		return scannerError(err, "failed to get scanner history")
 	}

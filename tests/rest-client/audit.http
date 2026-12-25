@@ -15,7 +15,19 @@ Content-Type: application/json
 @accessToken = {{login.response.body.$.access_token}}
 
 ### List recent audit events
+# @name auditFirstPage
 GET {{baseUrl}}/api/audit-logs?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next audit events page
+# @name auditSecondPage
+GET {{baseUrl}}/api/audit-logs?limit={{pageSize}}&cursor={{auditFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous audit events page
+GET {{baseUrl}}/api/audit-logs?limit={{pageSize}}&cursor={{auditSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

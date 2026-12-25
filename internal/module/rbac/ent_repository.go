@@ -35,7 +35,14 @@ func (r *entRepository) ListFeatures(ctx context.Context, page pagination.Params
 	if page.BeforeID > 0 {
 		query.Where(feature.IDLT(page.BeforeID))
 	}
-	return query.Order(feature.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
+	if page.AfterID > 0 {
+		query.Where(feature.IDGT(page.AfterID))
+	}
+	order := feature.ByID(sql.OrderDesc())
+	if page.Backward {
+		order = feature.ByID(sql.OrderAsc())
+	}
+	return query.Order(order).Limit(page.Limit + 1).All(ctx)
 }
 
 func (r *entRepository) ListRoles(ctx context.Context, page pagination.Params) ([]*ent.Role, error) {
@@ -49,7 +56,14 @@ func (r *entRepository) ListRoles(ctx context.Context, page pagination.Params) (
 	if page.BeforeID > 0 {
 		query.Where(role.IDLT(page.BeforeID))
 	}
-	return query.Order(role.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
+	if page.AfterID > 0 {
+		query.Where(role.IDGT(page.AfterID))
+	}
+	order := role.ByID(sql.OrderDesc())
+	if page.Backward {
+		order = role.ByID(sql.OrderAsc())
+	}
+	return query.Order(order).Limit(page.Limit + 1).All(ctx)
 }
 
 func (r *entRepository) GetRole(ctx context.Context, id int) (*ent.Role, error) {

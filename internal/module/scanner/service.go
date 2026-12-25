@@ -20,7 +20,7 @@ func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
 }
 
-func (s *Service) List(ctx context.Context, page pagination.Params, filters ListFilters) (pagination.Page[Scanner], error) {
+func (s *Service) List(ctx context.Context, page pagination.Params, filters ListFilters) (pagination.CursorPage[Scanner], error) {
 	filters.Status = strings.TrimSpace(filters.Status)
 	if filters.Deleted == nil {
 		active := false
@@ -29,38 +29,38 @@ func (s *Service) List(ctx context.Context, page pagination.Params, filters List
 	switch filters.Status {
 	case "", "available", "in_use", "maintenance", "broken":
 	default:
-		return pagination.Page[Scanner]{}, fmt.Errorf("%w: invalid scanner status filter", ErrInvalidInput)
+		return pagination.CursorPage[Scanner]{}, fmt.Errorf("%w: invalid scanner status filter", ErrInvalidInput)
 	}
 	entities, err := s.repository.List(ctx, page, filters)
 	if err != nil {
-		return pagination.Page[Scanner]{}, fmt.Errorf("list scanners: %w", err)
+		return pagination.CursorPage[Scanner]{}, fmt.Errorf("list scanners: %w", err)
 	}
 	result := make([]Scanner, 0, len(entities))
 	for _, entity := range entities {
 		result = append(result, toScanner(entity))
 	}
-	return pagination.Build(result, page.Limit, func(scanner Scanner) int { return scanner.ID }), nil
+	return pagination.BuildCursor(result, page, func(scanner Scanner) int { return scanner.ID }), nil
 }
 
-func (s *Service) ListMaintenance(ctx context.Context, page pagination.Params, scannerID int, filters MaintenanceFilters) (pagination.Page[MaintenanceRecord], error) {
+func (s *Service) ListMaintenance(ctx context.Context, page pagination.Params, scannerID int, filters MaintenanceFilters) (pagination.CursorPage[MaintenanceRecord], error) {
 	if scannerID < 0 {
-		return pagination.Page[MaintenanceRecord]{}, fmt.Errorf("%w: scanner id cannot be negative", ErrInvalidInput)
+		return pagination.CursorPage[MaintenanceRecord]{}, fmt.Errorf("%w: scanner id cannot be negative", ErrInvalidInput)
 	}
 	filters.Status = strings.TrimSpace(filters.Status)
 	switch filters.Status {
 	case "", "reported", "in_progress", "completed":
 	default:
-		return pagination.Page[MaintenanceRecord]{}, fmt.Errorf("%w: invalid maintenance status filter", ErrInvalidInput)
+		return pagination.CursorPage[MaintenanceRecord]{}, fmt.Errorf("%w: invalid maintenance status filter", ErrInvalidInput)
 	}
 	entities, err := s.repository.ListMaintenance(ctx, page, scannerID, filters)
 	if err != nil {
-		return pagination.Page[MaintenanceRecord]{}, fmt.Errorf("list scanner maintenance: %w", err)
+		return pagination.CursorPage[MaintenanceRecord]{}, fmt.Errorf("list scanner maintenance: %w", err)
 	}
 	items := make([]MaintenanceRecord, 0, len(entities))
 	for _, entity := range entities {
 		items = append(items, toMaintenanceRecord(entity))
 	}
-	return pagination.Build(items, page.Limit, func(item MaintenanceRecord) int { return item.ID }), nil
+	return pagination.BuildCursor(items, page, func(item MaintenanceRecord) int { return item.ID }), nil
 }
 
 func (s *Service) ReportMaintenance(ctx context.Context, scannerID, reporterID int, input MaintenanceReportInput) (MaintenanceRecord, error) {
@@ -252,22 +252,22 @@ func (s *Service) Restore(ctx context.Context, id int) (Scanner, error) {
 	return toScanner(entity), nil
 }
 
-func (s *Service) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) (pagination.Page[UsageTransaction], error) {
-	if id <= 0 {
-		return pagination.Page[UsageTransaction]{}, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
+func (s *Service) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) (pagination.CursorPage[UsageTransaction], error) {
+	if id < 0 {
+		return pagination.CursorPage[UsageTransaction]{}, fmt.Errorf("%w: scanner id cannot be negative", ErrInvalidInput)
 	}
 	if filters.UserID < 0 {
-		return pagination.Page[UsageTransaction]{}, fmt.Errorf("%w: user id cannot be negative", ErrInvalidInput)
+		return pagination.CursorPage[UsageTransaction]{}, fmt.Errorf("%w: user id cannot be negative", ErrInvalidInput)
 	}
 	entities, err := s.repository.History(ctx, id, page, filters)
 	if err != nil {
-		return pagination.Page[UsageTransaction]{}, fmt.Errorf("get scanner %d history: %w", id, err)
+		return pagination.CursorPage[UsageTransaction]{}, fmt.Errorf("get scanner %d history: %w", id, err)
 	}
 	result := make([]UsageTransaction, 0, len(entities))
 	for _, entity := range entities {
 		result = append(result, toUsageTransaction(entity))
 	}
-	return pagination.Build(result, page.Limit, func(transaction UsageTransaction) int { return transaction.ID }), nil
+	return pagination.BuildCursor(result, page, func(transaction UsageTransaction) int { return transaction.ID }), nil
 }
 
 func (s *Service) Checkout(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {

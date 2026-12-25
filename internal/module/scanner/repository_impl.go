@@ -63,7 +63,14 @@ func (r *entRepository) List(ctx context.Context, page pagination.Params, filter
 	if page.BeforeID > 0 {
 		query.Where(scanner.IDLT(page.BeforeID))
 	}
-	return query.Order(scanner.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
+	if page.AfterID > 0 {
+		query.Where(scanner.IDGT(page.AfterID))
+	}
+	order := scanner.ByID(sql.OrderDesc())
+	if page.Backward {
+		order = scanner.ByID(sql.OrderAsc())
+	}
+	return query.Order(order).Limit(page.Limit + 1).All(ctx)
 }
 
 func (r *entRepository) Get(ctx context.Context, id int) (*ent.Scanner, error) {
@@ -304,15 +311,26 @@ func (r *entRepository) Restore(ctx context.Context, id int) (*ent.Scanner, erro
 }
 
 func (r *entRepository) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) ([]*ent.ScannerTransaction, error) {
-	if _, err := r.client.Scanner.Query().Where(scanner.ID(id)).Only(ctx); err != nil {
-		return nil, fmt.Errorf("find scanner %d: %w", id, err)
+	query := r.client.ScannerTransaction.Query()
+	if id > 0 {
+		if _, err := r.client.Scanner.Query().Where(scanner.ID(id)).Only(ctx); err != nil {
+			return nil, fmt.Errorf("find scanner %d: %w", id, err)
+		}
+		query.Where(scannertransaction.HasScannerWith(scanner.ID(id)))
 	}
-	query := r.client.ScannerTransaction.Query().Where(scannertransaction.HasScannerWith(scanner.ID(id)))
 	if page.Search != "" {
-		query.Where(scannertransaction.HasUserWith(userent.Or(
-			userent.NameContainsFold(page.Search),
-			userent.UsernameContainsFold(page.Search),
-		)))
+		query.Where(scannertransaction.Or(
+			scannertransaction.HasUserWith(userent.Or(
+				userent.NameContainsFold(page.Search),
+				userent.UsernameContainsFold(page.Search),
+			)),
+			scannertransaction.HasScannerWith(scanner.Or(
+				scanner.AssetTagContainsFold(page.Search),
+				scanner.NameContainsFold(page.Search),
+				scanner.ModelContainsFold(page.Search),
+				scanner.SerialNumberContainsFold(page.Search),
+			)),
+		))
 	}
 	if filters.UserID > 0 {
 		query.Where(scannertransaction.HasUserWith(userent.ID(filters.UserID)))
@@ -327,10 +345,17 @@ func (r *entRepository) History(ctx context.Context, id int, page pagination.Par
 	if page.BeforeID > 0 {
 		query.Where(scannertransaction.IDLT(page.BeforeID))
 	}
+	if page.AfterID > 0 {
+		query.Where(scannertransaction.IDGT(page.AfterID))
+	}
+	order := scannertransaction.ByID(sql.OrderDesc())
+	if page.Backward {
+		order = scannertransaction.ByID(sql.OrderAsc())
+	}
 	return query.
 		WithUser().
 		WithScanner().
-		Order(scannertransaction.ByID(sql.OrderDesc())).
+		Order(order).
 		Limit(page.Limit + 1).
 		All(ctx)
 }
@@ -357,7 +382,14 @@ func (r *entRepository) ListMaintenance(ctx context.Context, page pagination.Par
 	if page.BeforeID > 0 {
 		query.Where(scannermaintenance.IDLT(page.BeforeID))
 	}
-	return query.Order(scannermaintenance.ByID(sql.OrderDesc())).Limit(page.Limit + 1).All(ctx)
+	if page.AfterID > 0 {
+		query.Where(scannermaintenance.IDGT(page.AfterID))
+	}
+	order := scannermaintenance.ByID(sql.OrderDesc())
+	if page.Backward {
+		order = scannermaintenance.ByID(sql.OrderAsc())
+	}
+	return query.Order(order).Limit(page.Limit + 1).All(ctx)
 }
 
 func (r *entRepository) ReportMaintenance(ctx context.Context, scannerID, reporterID int, issue string) (*ent.ScannerMaintenance, error) {

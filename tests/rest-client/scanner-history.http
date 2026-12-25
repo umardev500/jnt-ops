@@ -1,0 +1,47 @@
+@baseUrl = http://localhost:3001
+@pageSize = 20
+@scannerId = 1
+
+### Log in as the seeded development user
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "developer",
+  "password": "dev-password-change-me"
+}
+
+@accessToken = {{login.response.body.$.access_token}}
+
+### List scanner transactions across all scanners
+# @name scannerHistoryFirstPage
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next page using the encoded cursor from the previous response
+# @name scannerHistorySecondPage
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&cursor={{scannerHistoryFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous page
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&cursor={{scannerHistorySecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Search scanner transactions by borrower name or username
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&q=developer
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Filter transactions by borrower and active checkout state
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&user_id=1&active=true
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### List one scanner's checkout and return history
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&scanner_id={{scannerId}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
