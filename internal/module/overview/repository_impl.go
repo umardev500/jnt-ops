@@ -66,10 +66,7 @@ func (r *repositoryImpl) Get(ctx context.Context) (Overview, error) {
 		if err != nil {
 			return Overview{}, fmt.Errorf("load user for transaction %d: %w", transaction.ID, err)
 		}
-		username := ""
-		if user.Username != nil {
-			username = *user.Username
-		}
+		username := user.Username
 		result.RecentActivity = append(result.RecentActivity, Activity{
 			ID:           transaction.ID,
 			ScannerID:    device.ID,

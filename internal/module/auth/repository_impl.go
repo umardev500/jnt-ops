@@ -55,15 +55,11 @@ func (r *entRepository) FindCurrentUser(ctx context.Context, id int) (CurrentUse
 		return CurrentUserResponse{}, fmt.Errorf("find current user %d: %w", id, err)
 	}
 
-	username := ""
-	if entity.Username != nil {
-		username = *entity.Username
-	}
 	result := CurrentUserResponse{
 		User: CurrentUser{
 			ID:        entity.ID,
 			Name:      entity.Name,
-			Username:  username,
+			Username:  entity.Username,
 			Email:     entity.Email,
 			AvatarURL: entity.AvatarURL,
 			Bio:       entity.Bio,

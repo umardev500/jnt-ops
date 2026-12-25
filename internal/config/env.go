@@ -34,7 +34,7 @@ func Load() (*Config, error) {
 		Auth: AuthConfig{
 			JWTSecret:       getEnv("AUTH_JWT_SECRET", "development-only-secret-change-before-deploy"),
 			JWTIssuer:       getEnv("AUTH_JWT_ISSUER", "jnt-ops"),
-			TokenTTL:        getDurationEnv("AUTH_TOKEN_TTL", 15*time.Minute),
+			TokenTTL:        getDurationEnv("AUTH_TOKEN_TTL", 60*time.Minute),
 			DevUserPassword: getEnv("AUTH_DEV_USER_PASSWORD", "dev-password-change-me"),
 		},
 	}

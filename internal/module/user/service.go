@@ -192,14 +192,10 @@ func hashPassword(password string) (string, error) {
 }
 
 func toUser(entity *ent.User) User {
-	username := ""
-	if entity.Username != nil {
-		username = *entity.Username
-	}
 	result := User{
 		ID:        entity.ID,
 		Name:      entity.Name,
-		Username:  username,
+		Username:  entity.Username,
 		Email:     entity.Email,
 		Age:       entity.Age,
 		Bio:       entity.Bio,

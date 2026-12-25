@@ -66,7 +66,7 @@ func SeedDevelopmentUser(ctx context.Context, client *ent.Client, password strin
 		_ = tx.Rollback()
 		return fmt.Errorf("find development user: %w", err)
 	} else {
-		if developmentUser.Username == nil || *developmentUser.Username == "" {
+		if developmentUser.Username == "" {
 			if _, err := developmentUser.Update().SetUsername(developmentUsername).Save(ctx); err != nil {
 				_ = tx.Rollback()
 				return fmt.Errorf("set development user username: %w", err)
@@ -132,7 +132,7 @@ func SeedDevelopmentUser(ctx context.Context, client *ent.Client, password strin
 			_ = tx.Rollback()
 			return fmt.Errorf("find development account %q: %w", spec.username, err)
 		}
-		if account.Username == nil || *account.Username == "" {
+		if account.Username == "" {
 			if _, err := account.Update().SetUsername(spec.username).Save(ctx); err != nil {
 				_ = tx.Rollback()
 				return fmt.Errorf("set username for %q: %w", spec.username, err)

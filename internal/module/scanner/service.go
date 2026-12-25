@@ -393,9 +393,5 @@ func toMaintenanceRecord(entity *ent.ScannerMaintenance) MaintenanceRecord {
 }
 
 func toUserSummary(user *ent.User) UserSummary {
-	result := UserSummary{ID: user.ID, Name: user.Name}
-	if user.Username != nil {
-		result.Username = *user.Username
-	}
-	return result
+	return UserSummary{ID: user.ID, Name: user.Name, Username: user.Username}
 }

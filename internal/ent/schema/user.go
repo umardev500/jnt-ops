@@ -17,13 +17,13 @@ func (User) Fields() []ent.Field {
 		field.String("name").
 			NotEmpty(),
 		field.String("username").
-			Optional().
-			Nillable().
+			NotEmpty().
 			Unique(),
 		field.String("email").
+			NotEmpty().
 			Unique(),
 		field.String("password_hash").
-			Default("").
+			NotEmpty().
 			Sensitive(),
 		field.Int("age").
 			Positive(),
