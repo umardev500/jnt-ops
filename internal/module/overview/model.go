@@ -27,12 +27,16 @@ type UsageCounts struct {
 }
 
 type Activity struct {
-	ID           int        `json:"id"`
-	ScannerID    int        `json:"scanner_id"`
-	AssetTag     string     `json:"asset_tag"`
-	UserID       int        `json:"user_id"`
-	UserName     string     `json:"user_name"`
-	Username     string     `json:"username"`
-	CheckedOutAt time.Time  `json:"checked_out_at"`
-	ReturnedAt   *time.Time `json:"returned_at,omitempty"`
+	ID           int          `json:"id"`
+	ScannerID    int          `json:"scanner_id"`
+	AssetTag     string       `json:"asset_tag"`
+	User         ActivityUser `json:"user"`
+	CheckedOutAt time.Time    `json:"checked_out_at"`
+	ReturnedAt   *time.Time   `json:"returned_at,omitempty"`
+}
+
+type ActivityUser struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Username string `json:"username,omitempty"`
 }
