@@ -18,6 +18,22 @@ Content-Type: application/json
 
 ### Capture the access token for protected requests
 @accessToken = {{login.response.body.$.access_token}}
+@refreshToken = {{login.response.body.$.refresh_token}}
+
+# ------------------------------------------------------------------------
+# REFRESH ACCESS TOKEN
+# ------------------------------------------------------------------------
+### Refresh the access token
+# @name refreshLogin
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{refreshToken}}"
+}
+
+@refreshedAccessToken = {{refreshLogin.response.body.$.access_token}}
+@rotatedRefreshToken = {{refreshLogin.response.body.$.refresh_token}}
 
 # ------------------------------------------------------------------------
 # CURRENT USER PROFILE

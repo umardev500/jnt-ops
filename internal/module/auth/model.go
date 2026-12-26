@@ -8,9 +8,14 @@ type LoginInput struct {
 }
 
 type TokenResponse struct {
-	AccessToken string    `json:"access_token"`
-	TokenType   string    `json:"token_type"`
-	ExpiresAt   time.Time `json:"expires_at"`
+	AccessToken  string    `json:"access_token"`
+	RefreshToken string    `json:"refresh_token"`
+	TokenType    string    `json:"token_type"`
+	ExpiresAt    time.Time `json:"expires_at"`
+}
+
+type RefreshInput struct {
+	RefreshToken string `json:"refresh_token"`
 }
 
 type UserCredentials struct {

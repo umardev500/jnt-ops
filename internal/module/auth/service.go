@@ -19,6 +19,7 @@ var ErrInvalidCredentials = errors.New("username or password is incorrect")
 var ErrInvalidLoginInput = errors.New("username and password are required")
 
 const emailClaim = "email"
+const tokenUseClaim = "token_use"
 
 type Claims struct {
 	UserID int
@@ -66,7 +67,27 @@ func (s *Service) Login(ctx context.Context, username, password string) (TokenRe
 	if err != nil {
 		return TokenResponse{}, err
 	}
-	return TokenResponse{AccessToken: token, TokenType: "Bearer", ExpiresAt: expiresAt}, nil
+	refresh, _, err := s.issueToken(ctx, credentials.ID, credentials.Email, "refresh", 30*24*time.Hour)
+	if err != nil {
+		return TokenResponse{}, err
+	}
+	return TokenResponse{AccessToken: token, RefreshToken: refresh, TokenType: "Bearer", ExpiresAt: expiresAt}, nil
+}
+
+func (s *Service) Refresh(ctx context.Context, raw string) (TokenResponse, error) {
+	claims, err := s.parseToken(raw, "refresh")
+	if err != nil {
+		return TokenResponse{}, ErrInvalidToken
+	}
+	access, expiresAt, err := s.IssueAccessToken(ctx, claims.UserID, claims.Email)
+	if err != nil {
+		return TokenResponse{}, err
+	}
+	refresh, _, err := s.issueToken(ctx, claims.UserID, claims.Email, "refresh", 30*24*time.Hour)
+	if err != nil {
+		return TokenResponse{}, err
+	}
+	return TokenResponse{AccessToken: access, RefreshToken: refresh, TokenType: "Bearer", ExpiresAt: expiresAt}, nil
 }
 
 func (s *Service) CurrentUser(ctx context.Context, userID int) (CurrentUserResponse, error) {
@@ -88,14 +109,22 @@ func (s *Service) IssueAccessToken(ctx context.Context, userID int, email string
 		return "", time.Time{}, fmt.Errorf("user id and email are required")
 	}
 
+	return s.issueToken(ctx, userID, email, "access", s.tokenTTL)
+}
+
+func (s *Service) issueToken(ctx context.Context, userID int, email, tokenUse string, ttl time.Duration) (string, time.Time, error) {
+	if err := ctx.Err(); err != nil {
+		return "", time.Time{}, err
+	}
 	now := s.now().UTC()
-	expiresAt := now.Add(s.tokenTTL)
+	expiresAt := now.Add(ttl)
 	token, err := jwt.NewBuilder().
 		Issuer(s.issuer).
 		Subject(strconv.Itoa(userID)).
 		IssuedAt(now).
 		Expiration(expiresAt).
 		Claim(emailClaim, email).
+		Claim(tokenUseClaim, tokenUse).
 		Build()
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("build access token: %w", err)
@@ -109,6 +138,10 @@ func (s *Service) IssueAccessToken(ctx context.Context, userID int, email string
 }
 
 func (s *Service) ParseAccessToken(raw string) (Claims, error) {
+	return s.parseToken(raw, "access")
+}
+
+func (s *Service) parseToken(raw, expectedUse string) (Claims, error) {
 	token, err := jwt.Parse([]byte(raw),
 		jwt.WithKey(jwa.HS256(), s.secret),
 		jwt.WithIssuer(s.issuer),
@@ -127,6 +160,10 @@ func (s *Service) ParseAccessToken(raw string) (Claims, error) {
 	}
 	email, err := jwt.Get[string](token, emailClaim)
 	if err != nil || email == "" {
+		return Claims{}, ErrInvalidToken
+	}
+	use, err := jwt.Get[string](token, tokenUseClaim)
+	if err != nil || use != expectedUse {
 		return Claims{}, ErrInvalidToken
 	}
 

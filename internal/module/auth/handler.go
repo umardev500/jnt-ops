@@ -18,6 +18,24 @@ func NewHandler(service *Service) *Handler {
 
 func (h *Handler) RegisterRoutes(router fiber.Router) {
 	router.Post("/auth/login", h.Login)
+	router.Post("/auth/refresh", h.Refresh)
+}
+
+func (h *Handler) Refresh(c fiber.Ctx) error {
+	var input RefreshInput
+	decoder := json.NewDecoder(bytes.NewReader(c.Body()))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil || input.RefreshToken == "" {
+		return fiber.NewError(fiber.StatusBadRequest, "refresh_token is required")
+	}
+	token, err := h.service.Refresh(c.Context(), input.RefreshToken)
+	if err != nil {
+		if errors.Is(err, ErrInvalidToken) {
+			return fiber.NewError(fiber.StatusUnauthorized, "invalid or expired refresh token")
+		}
+		return fiber.NewError(fiber.StatusInternalServerError, "failed to refresh token")
+	}
+	return c.JSON(token)
 }
 
 func (h *Handler) RegisterProtectedRoutes(router fiber.Router) {
