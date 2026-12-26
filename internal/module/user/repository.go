@@ -14,6 +14,7 @@ type Repository interface {
 	Get(context.Context, int) (*ent.User, error)
 	Create(context.Context, string, string, string, *int, string, string, string, string, []int) (*ent.User, error)
 	Update(context.Context, int, string, string, string, *int, string, string, string, *string) (*ent.User, error)
+	Patch(context.Context, int, PatchInput) (*ent.User, error)
 	UpdateProfile(context.Context, int, ProfileInput) (*ent.User, error)
 	SetAvatar(context.Context, int, string) (*ent.User, error)
 	SetPasswordHash(context.Context, int, string) error

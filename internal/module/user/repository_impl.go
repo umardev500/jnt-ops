@@ -120,6 +120,49 @@ func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, ema
 	return r.Get(ctx, entity.ID)
 }
 
+func (r *repositoryImpl) Patch(ctx context.Context, id int, input PatchInput) (*ent.User, error) {
+	tx, err := r.client.Tx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin user patch transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	update := tx.Client().User.UpdateOneID(id)
+	if input.Name != nil {
+		update.SetName(*input.Name)
+	}
+	if input.Username != nil {
+		update.SetUsername(*input.Username)
+	}
+	if input.Email != nil {
+		update.SetEmail(*input.Email)
+	}
+	if input.Phone != nil {
+		update.SetPhone(*input.Phone)
+	}
+	if input.JobTitle != nil {
+		update.SetJobTitle(*input.JobTitle)
+	}
+	if input.Bio != nil {
+		update.SetBio(*input.Bio)
+	}
+	if input.Age != nil {
+		update.SetAge(*input.Age)
+	}
+	if len(input.AddRoleIDs) > 0 {
+		update.AddRoleIDs(input.AddRoleIDs...)
+	}
+	if len(input.RemoveRoleIDs) > 0 {
+		update.RemoveRoleIDs(input.RemoveRoleIDs...)
+	}
+	if _, err := update.Save(ctx); err != nil {
+		return nil, fmt.Errorf("patch user %d: %w", id, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit user patch: %w", err)
+	}
+	return r.Get(ctx, id)
+}
+
 func (r *repositoryImpl) SetPasswordHash(ctx context.Context, id int, passwordHash string) error {
 	if _, err := r.client.User.UpdateOneID(id).SetPasswordHash(passwordHash).Save(ctx); err != nil {
 		return fmt.Errorf("change password for user %d: %w", id, err)

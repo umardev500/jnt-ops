@@ -32,6 +32,7 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string)
 	router.Get("/users/:id", guard("users", "read"), h.Get)
 	router.Post("/users", guard("users", "create"), h.Create)
 	router.Put("/users/:id", guard("users", "update"), h.Update)
+	router.Patch("/users/:id", guard("users", "update"), h.Patch)
 	router.Delete("/users/:id", guard("users", "delete"), h.Delete)
 	router.Delete("/users/:id/hard", guard("users", "hard_delete"), h.HardDelete)
 	router.Patch("/users/:id/restore", guard("users", "update"), h.Restore)
@@ -178,6 +179,22 @@ func (h *Handler) Update(c fiber.Ctx) error {
 	user, err := h.service.Update(c.Context(), id, input)
 	if err != nil {
 		return userError(err, "failed to update user")
+	}
+	return c.JSON(user)
+}
+
+func (h *Handler) Patch(c fiber.Ctx) error {
+	id, err := parseID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	var input PatchInput
+	if err := decodeBody(c, &input); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
+	}
+	user, err := h.service.Patch(c.Context(), id, input)
+	if err != nil {
+		return userError(err, "failed to patch user")
 	}
 	return c.JSON(user)
 }

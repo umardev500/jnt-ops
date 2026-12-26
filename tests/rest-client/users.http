@@ -133,6 +133,36 @@ Authorization: Bearer {{accessToken}}
   "job_title": "Senior Warehouse Operator"
 }
 
+# ------------------------------------------------------------------------
+# PARTIAL USER UPDATE AND ROLE CHANGES
+# ------------------------------------------------------------------------
+### Update only the phone number
+PATCH {{baseUrl}}/api/users/{{userId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "phone": "+1-555-0199"
+}
+
+### Add one role without replacing existing roles
+PATCH {{baseUrl}}/api/users/{{userId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "add_role_ids": [2]
+}
+
+### Remove one role while retaining another
+PATCH {{baseUrl}}/api/users/{{userId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "remove_role_ids": [2]
+}
+
 ### Log in as the newly created user with the one-time temporary password
 # @name loginCreatedUser
 POST {{baseUrl}}/api/auth/login

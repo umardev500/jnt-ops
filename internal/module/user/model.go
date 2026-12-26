@@ -24,6 +24,18 @@ type ChangePasswordInput struct {
 	NewPassword     string `json:"new_password" validate:"required,min=8,max=72"`
 }
 
+type PatchInput struct {
+	Name          *string `json:"name"`
+	Username      *string `json:"username"`
+	Email         *string `json:"email"`
+	Phone         *string `json:"phone"`
+	JobTitle      *string `json:"job_title"`
+	Bio           *string `json:"bio"`
+	Age           *int    `json:"age"`
+	AddRoleIDs    []int   `json:"add_role_ids"`
+	RemoveRoleIDs []int   `json:"remove_role_ids"`
+}
+
 type ProfileInput struct {
 	Name     string `json:"name"`
 	Bio      string `json:"bio"`

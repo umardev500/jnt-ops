@@ -172,6 +172,80 @@ func (s *Service) Update(ctx context.Context, id int, input UserInput) (User, er
 	return toUser(entity), nil
 }
 
+func (s *Service) Patch(ctx context.Context, id int, input PatchInput) (User, error) {
+	if id <= 0 {
+		return User{}, fmt.Errorf("%w: id must be positive", ErrInvalidInput)
+	}
+	if input.Name != nil {
+		v := strings.TrimSpace(*input.Name)
+		if v == "" || len(v) > 100 {
+			return User{}, fmt.Errorf("%w: name is required and must be at most 100 characters", ErrInvalidInput)
+		}
+		input.Name = &v
+	}
+	if input.Username != nil {
+		v := strings.ToLower(strings.TrimSpace(*input.Username))
+		if len(v) < 3 || len(v) > 50 {
+			return User{}, fmt.Errorf("%w: username must be 3 to 50 characters", ErrInvalidInput)
+		}
+		input.Username = &v
+	}
+	if input.Email != nil {
+		v := strings.ToLower(strings.TrimSpace(*input.Email))
+		parsed, err := mail.ParseAddress(v)
+		if err != nil || parsed.Address != v {
+			return User{}, fmt.Errorf("%w: email must be valid", ErrInvalidInput)
+		}
+		input.Email = &v
+	}
+	if input.Phone != nil {
+		v := strings.TrimSpace(*input.Phone)
+		if v == "" || len(v) > 50 {
+			return User{}, fmt.Errorf("%w: phone is required and must be at most 50 characters", ErrInvalidInput)
+		}
+		input.Phone = &v
+	}
+	if input.JobTitle != nil {
+		v := strings.TrimSpace(*input.JobTitle)
+		if len(v) > 100 {
+			return User{}, fmt.Errorf("%w: job_title must be at most 100 characters", ErrInvalidInput)
+		}
+		input.JobTitle = &v
+	}
+	if input.Bio != nil {
+		v := strings.TrimSpace(*input.Bio)
+		if len(v) > 500 {
+			return User{}, fmt.Errorf("%w: bio must be at most 500 characters", ErrInvalidInput)
+		}
+		input.Bio = &v
+	}
+	if input.Age != nil && *input.Age <= 0 {
+		return User{}, fmt.Errorf("%w: age must be positive", ErrInvalidInput)
+	}
+	current, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return User{}, err
+	}
+	roleIDs := make(map[int]struct{}, len(current.Edges.Roles)+len(input.AddRoleIDs))
+	for _, r := range current.Edges.Roles {
+		roleIDs[r.ID] = struct{}{}
+	}
+	for _, r := range input.AddRoleIDs {
+		roleIDs[r] = struct{}{}
+	}
+	for _, r := range input.RemoveRoleIDs {
+		delete(roleIDs, r)
+	}
+	if len(roleIDs) == 0 {
+		return User{}, fmt.Errorf("%w: user must retain at least one role", ErrInvalidInput)
+	}
+	entity, err := s.repo.Patch(ctx, id, input)
+	if err != nil {
+		return User{}, fmt.Errorf("patch user %d: %w", id, err)
+	}
+	return toUser(entity), nil
+}
+
 func (s *Service) UpdateProfile(ctx context.Context, id int, input ProfileInput) (User, error) {
 	if id <= 0 {
 		return User{}, fmt.Errorf("%w: id must be a positive integer", ErrInvalidInput)
