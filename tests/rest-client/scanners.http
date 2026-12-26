@@ -1,6 +1,9 @@
 @baseUrl = http://localhost:3001
 @pageSize = 1
 
+# ------------------------------------------------------------------------
+# AUTHENTICATION
+# ------------------------------------------------------------------------
 ### Log in as the seeded development user
 # @name login
 POST {{baseUrl}}/api/auth/login
@@ -14,6 +17,9 @@ Content-Type: application/json
 ### Capture the access token for protected requests
 @accessToken = {{login.response.body.$.access_token}}
 
+# ------------------------------------------------------------------------
+# SCANNER INVENTORY
+# ------------------------------------------------------------------------
 ### List scanners
 # @name scannersFirstPage
 GET {{baseUrl}}/api/scanners?limit={{pageSize}}&q=warehouse&status=available
@@ -70,6 +76,9 @@ GET {{baseUrl}}/api/scanners/{{scannerId}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
+# ------------------------------------------------------------------------
+# SCANNER USAGE
+# ------------------------------------------------------------------------
 ### Check out this scanner to the authenticated user
 # @name checkoutScanner
 POST {{baseUrl}}/api/scanners/{{scannerId}}/checkout
@@ -84,6 +93,9 @@ Authorization: Bearer {{accessToken}}
 POST {{baseUrl}}/api/scanners/{{scannerId}}/return
 Authorization: Bearer {{accessToken}}
 
+# ------------------------------------------------------------------------
+# MAINTENANCE WORKFLOW
+# ------------------------------------------------------------------------
 ### Report an issue after the scanner has been returned
 # @name reportMaintenance
 POST {{baseUrl}}/api/scanners/{{scannerId}}/maintenance
@@ -138,6 +150,9 @@ Authorization: Bearer {{accessToken}}
 	"status": "broken"
 }
 
+# ------------------------------------------------------------------------
+# SCANNER DETAILS AND LIFECYCLE
+# ------------------------------------------------------------------------
 ### Update scanner details
 PUT {{baseUrl}}/api/scanners/{{scannerId}}
 Content-Type: application/json

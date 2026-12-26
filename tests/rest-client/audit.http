@@ -1,6 +1,9 @@
 @baseUrl = http://localhost:3001
 @pageSize = 20
 
+# ------------------------------------------------------------------------
+# AUTHENTICATION
+# ------------------------------------------------------------------------
 ### Log in as the seeded development user
 # @name login
 POST {{baseUrl}}/api/auth/login
@@ -14,6 +17,9 @@ Content-Type: application/json
 ### Capture the access token
 @accessToken = {{login.response.body.$.access_token}}
 
+# ------------------------------------------------------------------------
+# AUDIT EVENT QUERIES
+# ------------------------------------------------------------------------
 ### List recent audit events
 # @name auditFirstPage
 GET {{baseUrl}}/api/audit-logs?limit={{pageSize}}

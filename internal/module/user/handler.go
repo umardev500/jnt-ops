@@ -33,6 +33,8 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string)
 	router.Post("/users", guard("users", "create"), h.Create)
 	router.Put("/users/:id", guard("users", "update"), h.Update)
 	router.Delete("/users/:id", guard("users", "delete"), h.Delete)
+	router.Delete("/users/:id/hard", guard("users", "hard_delete"), h.HardDelete)
+	router.Patch("/users/:id/restore", guard("users", "update"), h.Restore)
 }
 
 func (h *Handler) GetOwnProfile(c fiber.Ctx) error {
@@ -120,6 +122,13 @@ func (h *Handler) List(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
 	filters := ListFilters{}
+	if value := c.Query("deleted"); value != "" {
+		deleted, parseErr := strconv.ParseBool(value)
+		if parseErr != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "deleted must be true or false")
+		}
+		filters.Deleted = &deleted
+	}
 	if value := c.Query("role_id"); value != "" {
 		filters.RoleID, err = strconv.Atoi(value)
 		if err != nil || filters.RoleID <= 0 {
@@ -178,10 +187,37 @@ func (h *Handler) Delete(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := h.service.Delete(c.Context(), id); err != nil {
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	if err := h.service.Delete(c.Context(), id, claims.UserID); err != nil {
 		return userError(err, "failed to delete user")
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) HardDelete(c fiber.Ctx) error {
+	id, err := parseID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	if err := h.service.HardDelete(c.Context(), id); err != nil {
+		return userError(err, "failed to permanently delete user")
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) Restore(c fiber.Ctx) error {
+	id, err := parseID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	item, err := h.service.Restore(c.Context(), id)
+	if err != nil {
+		return userError(err, "failed to restore user")
+	}
+	return c.JSON(item)
 }
 
 func parseID(value string) (int, error) {

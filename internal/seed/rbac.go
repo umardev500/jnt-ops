@@ -30,6 +30,7 @@ var rbacCatalog = []featureSeed{
 			{name: "create", description: "Create users"},
 			{name: "update", description: "Update users"},
 			{name: "delete", description: "Delete users"},
+			{name: "hard_delete", description: "Permanently delete user accounts"},
 		},
 	},
 	{

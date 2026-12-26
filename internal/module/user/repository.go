@@ -18,4 +18,7 @@ type Repository interface {
 	SetAvatar(context.Context, int, string) (*ent.User, error)
 	SetPasswordHash(context.Context, int, string) error
 	Delete(context.Context, int) error
+	SoftDelete(context.Context, int, int) error
+	HardDelete(context.Context, int) error
+	Restore(context.Context, int) (*ent.User, error)
 }

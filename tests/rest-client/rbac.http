@@ -4,6 +4,9 @@
 @userId = 2
 @pageSize = 20
 
+# ------------------------------------------------------------------------
+# AUTHENTICATION
+# ------------------------------------------------------------------------
 ### Log in as the seeded development user
 # @name login
 POST {{baseUrl}}/api/auth/login
@@ -17,6 +20,9 @@ Content-Type: application/json
 ### Capture the access token for protected requests
 @accessToken = {{login.response.body.$.access_token}}
 
+# ------------------------------------------------------------------------
+# FEATURE CATALOG
+# ------------------------------------------------------------------------
 ### List features and permissions
 # @name featuresFirstPage
 GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&q=scanner&enabled=true
@@ -43,6 +49,9 @@ Authorization: Bearer {{accessToken}}
   "enabled": false
 }
 
+# ------------------------------------------------------------------------
+# ROLE MANAGEMENT
+# ------------------------------------------------------------------------
 ### List roles without permission details
 # @name rolesFirstPage
 GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=admin&include_permissions=false

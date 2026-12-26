@@ -2,6 +2,9 @@
 @pageSize = 20
 @scannerId = 1
 
+# ------------------------------------------------------------------------
+# AUTHENTICATION
+# ------------------------------------------------------------------------
 ### Log in as the seeded development user
 # @name login
 POST {{baseUrl}}/api/auth/login
@@ -14,6 +17,9 @@ Content-Type: application/json
 
 @accessToken = {{login.response.body.$.access_token}}
 
+# ------------------------------------------------------------------------
+# TRANSACTION HISTORY
+# ------------------------------------------------------------------------
 ### List scanner transactions across all scanners
 # @name scannerHistoryFirstPage
 GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}

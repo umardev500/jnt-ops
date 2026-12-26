@@ -38,6 +38,13 @@ func (User) Fields() []ent.Field {
 			Default(""),
 		field.String("job_title").
 			Default(""),
+		field.Time("deleted_at").
+			Optional().
+			Nillable(),
+		field.Int("deleted_by_id").
+			Optional().
+			Nillable().
+			Positive(),
 	}
 }
 

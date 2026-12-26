@@ -3,6 +3,9 @@
 @seedRoleId = 1
 @pageSize = 1
 
+# ------------------------------------------------------------------------
+# AUTHENTICATION
+# ------------------------------------------------------------------------
 ### Log in as the seeded development user
 # @name login
 POST {{baseUrl}}/api/auth/login
@@ -16,6 +19,9 @@ Content-Type: application/json
 ### Capture the access token for protected requests
 @accessToken = {{login.response.body.$.access_token}}
 
+# ------------------------------------------------------------------------
+# CURRENT USER PROFILE
+# ------------------------------------------------------------------------
 ### Get the authenticated user, assigned roles, and effective permissions
 GET {{baseUrl}}/api/auth/me
 Accept: application/json
@@ -50,6 +56,9 @@ Content-Type: image/png
 < ./profile.png
 --RestClientBoundary--
 
+# ------------------------------------------------------------------------
+# USER DIRECTORY
+# ------------------------------------------------------------------------
 ### List users without filters
 # @name usersFirstPage
 GET {{baseUrl}}/api/users?limit={{pageSize}}
@@ -82,6 +91,9 @@ GET {{baseUrl}}/api/users/{{seedUserId}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
+# ------------------------------------------------------------------------
+# USER ACCOUNT LIFECYCLE
+# ------------------------------------------------------------------------
 ### Create a user
 # @name createUser
 POST {{baseUrl}}/api/users
@@ -89,8 +101,8 @@ Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
-  "username": "rest-client-user2",
-  "email": "rest-client-user2@example.test",
+  "username": "rest-client-user",
+  "email": "rest-client-user@example.test",
   "bio": "Keeps scanner operations moving smoothly.",
   "phone": "+1-555-0123",
   "job_title": "Warehouse Operator",
@@ -143,6 +155,26 @@ Authorization: Bearer {{createdUserToken}}
   "new_password": "rest-client-new-password"
 }
 
-### Delete the created user
+# ------------------------------------------------------------------------
+# DELETE, RESTORE, AND PERMANENTLY DELETE
+# ------------------------------------------------------------------------
+### Soft delete the created user
 DELETE {{baseUrl}}/api/users/{{userId}}
+Authorization: Bearer {{accessToken}}
+
+### List soft deleted users
+GET {{baseUrl}}/api/users?limit={{pageSize}}&deleted=true
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Restore the soft deleted user
+PATCH {{baseUrl}}/api/users/{{userId}}/restore
+Authorization: Bearer {{accessToken}}
+
+### Soft delete the user again before permanent deletion
+DELETE {{baseUrl}}/api/users/{{userId}}
+Authorization: Bearer {{accessToken}}
+
+### Permanently delete the user
+DELETE {{baseUrl}}/api/users/{{userId}}/hard
 Authorization: Bearer {{accessToken}}

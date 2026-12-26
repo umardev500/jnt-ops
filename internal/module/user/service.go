@@ -216,14 +216,35 @@ func (s *Service) UploadAvatar(ctx context.Context, id int, source io.Reader) (U
 	return toUser(updated), nil
 }
 
-func (s *Service) Delete(ctx context.Context, id int) error {
+func (s *Service) Delete(ctx context.Context, id, actorID int) error {
 	if id <= 0 {
 		return fmt.Errorf("%w: id must be a positive integer", ErrInvalidInput)
 	}
-	if err := s.repo.Delete(ctx, id); err != nil {
+	if actorID <= 0 {
+		return fmt.Errorf("%w: actor id must be positive", ErrInvalidInput)
+	}
+	if err := s.repo.SoftDelete(ctx, id, actorID); err != nil {
 		return fmt.Errorf("delete user %d: %w", id, err)
 	}
 	return nil
+}
+
+func (s *Service) HardDelete(ctx context.Context, id int) error {
+	if id <= 0 {
+		return fmt.Errorf("%w: id must be positive", ErrInvalidInput)
+	}
+	return s.repo.HardDelete(ctx, id)
+}
+
+func (s *Service) Restore(ctx context.Context, id int) (User, error) {
+	if id <= 0 {
+		return User{}, fmt.Errorf("%w: id must be positive", ErrInvalidInput)
+	}
+	entity, err := s.repo.Restore(ctx, id)
+	if err != nil {
+		return User{}, fmt.Errorf("restore user %d: %w", id, err)
+	}
+	return toUser(entity), nil
 }
 
 func validateUserInput(input *UserInput, requirePassword bool) error {

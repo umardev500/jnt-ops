@@ -1,5 +1,7 @@
 package user
 
+import "time"
+
 type UserInput struct {
 	Name     string `json:"name" validate:"omitempty,max=100"`
 	Username string `json:"username" validate:"required,min=3,max=50"`
@@ -30,7 +32,8 @@ type ProfileInput struct {
 }
 
 type ListFilters struct {
-	RoleID int
+	RoleID  int
+	Deleted *bool
 }
 
 type Role struct {
@@ -40,14 +43,16 @@ type Role struct {
 }
 
 type User struct {
-	ID        int     `json:"id"`
-	Name      string  `json:"name"`
-	Username  string  `json:"username"`
-	Email     string  `json:"email"`
-	Age       *int    `json:"age,omitempty"`
-	Bio       string  `json:"bio"`
-	AvatarURL *string `json:"avatar_url,omitempty"`
-	Phone     string  `json:"phone"`
-	JobTitle  string  `json:"job_title"`
-	Roles     []Role  `json:"roles"`
+	ID          int        `json:"id"`
+	Name        string     `json:"name"`
+	Username    string     `json:"username"`
+	Email       string     `json:"email"`
+	Age         *int       `json:"age,omitempty"`
+	Bio         string     `json:"bio"`
+	AvatarURL   *string    `json:"avatar_url,omitempty"`
+	Phone       string     `json:"phone"`
+	JobTitle    string     `json:"job_title"`
+	Roles       []Role     `json:"roles"`
+	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
+	DeletedByID *int       `json:"deleted_by_id,omitempty"`
 }

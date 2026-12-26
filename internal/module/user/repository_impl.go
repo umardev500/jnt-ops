@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"github.com/umardev500/jnt-ops/internal/ent"
@@ -28,6 +29,11 @@ func (r *repositoryImpl) Hello(ctx context.Context) (string, error) {
 
 func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filters ListFilters) ([]*ent.User, error) {
 	query := r.client.User.Query().WithRoles()
+	if filters.Deleted != nil && *filters.Deleted {
+		query.Where(user.DeletedAtNotNil())
+	} else {
+		query.Where(user.DeletedAtIsNil())
+	}
 	if page.Search != "" {
 		query.Where(user.Or(
 			user.NameContainsFold(page.Search),
@@ -55,7 +61,7 @@ func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filte
 }
 
 func (r *repositoryImpl) Get(ctx context.Context, id int) (*ent.User, error) {
-	return r.client.User.Query().Where(user.ID(id)).WithRoles().Only(ctx)
+	return r.client.User.Query().Where(user.ID(id), user.DeletedAtIsNil()).WithRoles().Only(ctx)
 }
 
 func (r *repositoryImpl) Create(ctx context.Context, name, username, email string, age *int, bio, phone, jobTitle, passwordHash string, roleIDs []int) (*ent.User, error) {
@@ -143,8 +149,27 @@ func (r *repositoryImpl) SetAvatar(ctx context.Context, id int, avatarURL string
 }
 
 func (r *repositoryImpl) Delete(ctx context.Context, id int) error {
-	if err := r.client.User.DeleteOneID(id).Exec(ctx); err != nil {
-		return fmt.Errorf("delete user %d: %w", id, err)
+	return r.SoftDelete(ctx, id, id)
+}
+
+func (r *repositoryImpl) SoftDelete(ctx context.Context, id, actorID int) error {
+	_, err := r.client.User.UpdateOneID(id).Where(user.DeletedAtIsNil()).SetDeletedAt(time.Now().UTC()).SetDeletedByID(actorID).Save(ctx)
+	if err != nil {
+		return fmt.Errorf("soft delete user %d: %w", id, err)
 	}
 	return nil
+}
+
+func (r *repositoryImpl) HardDelete(ctx context.Context, id int) error {
+	if err := r.client.User.DeleteOneID(id).Exec(ctx); err != nil {
+		return fmt.Errorf("hard delete user %d: %w", id, err)
+	}
+	return nil
+}
+
+func (r *repositoryImpl) Restore(ctx context.Context, id int) (*ent.User, error) {
+	if _, err := r.client.User.UpdateOneID(id).Where(user.DeletedAtNotNil()).ClearDeletedAt().ClearDeletedByID().Save(ctx); err != nil {
+		return nil, fmt.Errorf("restore user %d: %w", id, err)
+	}
+	return r.Get(ctx, id)
 }
