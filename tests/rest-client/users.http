@@ -1,7 +1,7 @@
 @baseUrl = http://localhost:3001
 @seedUserId = 1
 @seedRoleId = 1
-@pageSize = 1
+@pageSize = 20
 
 # ------------------------------------------------------------------------
 # AUTHENTICATION
