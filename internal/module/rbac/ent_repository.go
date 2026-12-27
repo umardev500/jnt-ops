@@ -3,6 +3,7 @@ package rbac
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -20,6 +21,24 @@ type entRepository struct {
 
 func NewRepository(client *ent.Client) Repository {
 	return &entRepository{client: client}
+}
+
+func (r *entRepository) ListPermissionKeys(ctx context.Context) ([]string, error) {
+	entities, err := r.client.Permission.Query().WithFeature().All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("query permission catalog: %w", err)
+	}
+
+	keys := make([]string, 0, len(entities))
+	for _, entity := range entities {
+		feature, err := entity.Edges.FeatureOrErr()
+		if err != nil {
+			return nil, fmt.Errorf("load feature for permission %d: %w", entity.ID, err)
+		}
+		keys = append(keys, feature.Name+"."+entity.Name)
+	}
+	sort.Strings(keys)
+	return keys, nil
 }
 
 func (r *entRepository) ListFeatures(ctx context.Context, page pagination.Params, enabled *bool) ([]Feature, error) {

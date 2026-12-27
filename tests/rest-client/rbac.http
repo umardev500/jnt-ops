@@ -2,7 +2,7 @@
 @featureId = 1
 @adminRoleId = 1
 @userId = 2
-@pageSize = 1
+@pageSize = 20
 
 # ------------------------------------------------------------------------
 # AUTHENTICATION
@@ -23,6 +23,11 @@ Content-Type: application/json
 # ------------------------------------------------------------------------
 # FEATURE CATALOG
 # ------------------------------------------------------------------------
+### Fetch all flat feature.permission keys
+GET {{baseUrl}}/api/rbac/permissions
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
 ### List features and permissions
 # @name featuresFirstPage
 GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}

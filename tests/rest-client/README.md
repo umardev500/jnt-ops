@@ -17,6 +17,7 @@ Audit endpoint:
 
 RBAC endpoints:
 
+- `GET /api/rbac/permissions` returns the sorted flat permission catalog using `feature.permission` keys, for example `users.read` and `scanners.checkout`.
 - `GET /api/rbac/features?q=...&enabled=true|false` searches feature names/descriptions and filters by feature state.
 - `GET /api/rbac/roles?q=...` searches role names and descriptions.
 - `GET /api/rbac/features`

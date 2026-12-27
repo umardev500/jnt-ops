@@ -26,6 +26,14 @@ func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
 }
 
+func (s *Service) ListPermissionKeys(ctx context.Context) (PermissionCatalog, error) {
+	permissions, err := s.repository.ListPermissionKeys(ctx)
+	if err != nil {
+		return PermissionCatalog{}, fmt.Errorf("list RBAC permission keys: %w", err)
+	}
+	return PermissionCatalog{Permissions: permissions}, nil
+}
+
 func (s *Service) ListFeatures(ctx context.Context, page pagination.Params, enabled *bool) (pagination.CursorPage[Feature], error) {
 	features, err := s.repository.ListFeatures(ctx, page, enabled)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 
 // Repository provides read access to the application RBAC catalog.
 type Repository interface {
+	ListPermissionKeys(context.Context) ([]string, error)
 	ListFeatures(context.Context, pagination.Params, *bool) ([]Feature, error)
 	ListRoles(context.Context, pagination.Params, bool, bool) ([]Role, error)
 	GetRole(context.Context, int) (Role, error)

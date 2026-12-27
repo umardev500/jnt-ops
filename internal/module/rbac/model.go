@@ -13,6 +13,10 @@ type Permission struct {
 	Description string `json:"description,omitempty"`
 }
 
+type PermissionCatalog struct {
+	Permissions []string `json:"permissions"`
+}
+
 type Feature struct {
 	ID          int          `json:"id"`
 	Name        string       `json:"name"`

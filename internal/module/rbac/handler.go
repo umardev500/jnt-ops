@@ -24,6 +24,7 @@ func NewHandler(service *Service) *Handler {
 func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	rbac := router.Group("/rbac")
 	manage := guard("rbac", "manage")
+	rbac.Get("/permissions", manage, h.ListPermissions)
 	rbac.Get("/features", manage, h.ListFeatures)
 	rbac.Patch("/features/:id", manage, h.SetFeatureEnabled)
 	rbac.Get("/roles", manage, h.ListRoles)
@@ -35,6 +36,14 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	rbac.Delete("/roles/:id/hard", guard("rbac", "hard_delete"), h.HardDeleteRole)
 	rbac.Delete("/roles/:id", manage, h.DeleteRole)
 	rbac.Put("/users/:id/roles", manage, h.SetUserRoles)
+}
+
+func (h *Handler) ListPermissions(c fiber.Ctx) error {
+	permissions, err := h.service.ListPermissionKeys(c.Context())
+	if err != nil {
+		return fiber.NewError(fiber.StatusInternalServerError, "failed to list RBAC permissions")
+	}
+	return c.JSON(permissions)
 }
 
 func (h *Handler) ListFeatures(c fiber.Ctx) error {
