@@ -13,7 +13,6 @@ import (
 	"github.com/go-playground/validator/v10"
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
@@ -44,26 +43,22 @@ func (s *Service) List(ctx context.Context, page pagination.Params, filters List
 	if filters.RoleID < 0 {
 		return pagination.CursorPage[User]{}, fmt.Errorf("%w: role id cannot be negative", ErrInvalidInput)
 	}
-	entities, err := s.repo.List(ctx, page, filters)
+	users, err := s.repo.List(ctx, page, filters)
 	if err != nil {
 		return pagination.CursorPage[User]{}, fmt.Errorf("list users: %w", err)
 	}
-	result := make([]User, 0, len(entities))
-	for _, entity := range entities {
-		result = append(result, toUser(entity))
-	}
-	return pagination.BuildCursor(result, page, func(user User) int { return user.ID }), nil
+	return pagination.BuildCursor(users, page, func(user User) int { return user.ID }), nil
 }
 
 func (s *Service) Get(ctx context.Context, id int) (User, error) {
 	if id <= 0 {
 		return User{}, fmt.Errorf("%w: id must be a positive integer", ErrInvalidInput)
 	}
-	entity, err := s.repo.Get(ctx, id)
+	user, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return User{}, fmt.Errorf("get user %d: %w", id, err)
 	}
-	return toUser(entity), nil
+	return user, nil
 }
 
 func (s *Service) Create(ctx context.Context, input UserInput) (CreatedUser, error) {
@@ -84,11 +79,11 @@ func (s *Service) Create(ctx context.Context, input UserInput) (CreatedUser, err
 	if err != nil {
 		return CreatedUser{}, fmt.Errorf("hash user password: %w", err)
 	}
-	entity, err := s.repo.Create(ctx, input.Name, input.Username, input.Email, input.Age, input.Bio, input.Phone, input.JobTitle, passwordHash, input.RoleIDs)
+	created, err := s.repo.Create(ctx, input.Name, input.Username, input.Email, input.Age, input.Bio, input.Phone, input.JobTitle, passwordHash, input.RoleIDs)
 	if err != nil {
 		return CreatedUser{}, fmt.Errorf("create user: %w", err)
 	}
-	return CreatedUser{User: toUser(entity), TemporaryPassword: temporaryPassword}, nil
+	return CreatedUser{User: created, TemporaryPassword: temporaryPassword}, nil
 }
 
 func newTemporaryPassword() (string, error) {
@@ -106,11 +101,11 @@ func (s *Service) ChangePassword(ctx context.Context, id int, input ChangePasswo
 	if err := userInputValidator.Struct(input); err != nil {
 		return fmt.Errorf("%w: current_password and new_password must be at least 8 characters", ErrInvalidInput)
 	}
-	credentials, err := s.repo.Get(ctx, id)
+	passwordHash, err := s.repo.GetPasswordHash(ctx, id)
 	if err != nil {
 		return fmt.Errorf("get user %d for password change: %w", id, err)
 	}
-	if bcrypt.CompareHashAndPassword([]byte(credentials.PasswordHash), []byte(input.CurrentPassword)) != nil {
+	if bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(input.CurrentPassword)) != nil {
 		return ErrInvalidCurrentPassword
 	}
 	if input.CurrentPassword == input.NewPassword {
@@ -165,11 +160,11 @@ func (s *Service) Update(ctx context.Context, id int, input UserInput) (User, er
 		}
 		passwordHash = &hashed
 	}
-	entity, err := s.repo.Update(ctx, id, input.Name, input.Username, input.Email, input.Age, input.Bio, input.Phone, input.JobTitle, passwordHash)
+	updated, err := s.repo.Update(ctx, id, input.Name, input.Username, input.Email, input.Age, input.Bio, input.Phone, input.JobTitle, passwordHash)
 	if err != nil {
 		return User{}, fmt.Errorf("update user %d: %w", id, err)
 	}
-	return toUser(entity), nil
+	return updated, nil
 }
 
 func (s *Service) Patch(ctx context.Context, id int, input PatchInput) (User, error) {
@@ -226,8 +221,8 @@ func (s *Service) Patch(ctx context.Context, id int, input PatchInput) (User, er
 	if err != nil {
 		return User{}, err
 	}
-	roleIDs := make(map[int]struct{}, len(current.Edges.Roles)+len(input.AddRoleIDs))
-	for _, r := range current.Edges.Roles {
+	roleIDs := make(map[int]struct{}, len(current.Roles)+len(input.AddRoleIDs))
+	for _, r := range current.Roles {
 		roleIDs[r.ID] = struct{}{}
 	}
 	for _, r := range input.AddRoleIDs {
@@ -239,11 +234,11 @@ func (s *Service) Patch(ctx context.Context, id int, input PatchInput) (User, er
 	if len(roleIDs) == 0 {
 		return User{}, fmt.Errorf("%w: user must retain at least one role", ErrInvalidInput)
 	}
-	entity, err := s.repo.Patch(ctx, id, input)
+	updated, err := s.repo.Patch(ctx, id, input)
 	if err != nil {
 		return User{}, fmt.Errorf("patch user %d: %w", id, err)
 	}
-	return toUser(entity), nil
+	return updated, nil
 }
 
 func (s *Service) UpdateProfile(ctx context.Context, id int, input ProfileInput) (User, error) {
@@ -260,11 +255,11 @@ func (s *Service) UpdateProfile(ctx context.Context, id int, input ProfileInput)
 	if len(input.Bio) > 500 || len(input.Phone) > 50 || len(input.JobTitle) > 100 {
 		return User{}, fmt.Errorf("%w: bio must be 500 characters or less, phone 50, and job title 100", ErrInvalidInput)
 	}
-	entity, err := s.repo.UpdateProfile(ctx, id, input)
+	updated, err := s.repo.UpdateProfile(ctx, id, input)
 	if err != nil {
 		return User{}, fmt.Errorf("update profile for user %d: %w", id, err)
 	}
-	return toUser(entity), nil
+	return updated, nil
 }
 
 func (s *Service) UploadAvatar(ctx context.Context, id int, source io.Reader) (User, error) {
@@ -287,7 +282,7 @@ func (s *Service) UploadAvatar(ctx context.Context, id int, source io.Reader) (U
 	if current.AvatarURL != nil {
 		_ = s.uploads.Delete(*current.AvatarURL)
 	}
-	return toUser(updated), nil
+	return updated, nil
 }
 
 func (s *Service) Delete(ctx context.Context, id, actorID int) error {
@@ -314,11 +309,11 @@ func (s *Service) Restore(ctx context.Context, id int) (User, error) {
 	if id <= 0 {
 		return User{}, fmt.Errorf("%w: id must be positive", ErrInvalidInput)
 	}
-	entity, err := s.repo.Restore(ctx, id)
+	user, err := s.repo.Restore(ctx, id)
 	if err != nil {
 		return User{}, fmt.Errorf("restore user %d: %w", id, err)
 	}
-	return toUser(entity), nil
+	return user, nil
 }
 
 func validateUserInput(input *UserInput, requirePassword bool) error {
@@ -359,27 +354,4 @@ func validateUserInput(input *UserInput, requirePassword bool) error {
 func hashPassword(password string) (string, error) {
 	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(hashed), err
-}
-
-func toUser(entity *ent.User) User {
-	result := User{
-		ID:        entity.ID,
-		Name:      entity.Name,
-		Username:  entity.Username,
-		Email:     entity.Email,
-		Age:       entity.Age,
-		Bio:       entity.Bio,
-		AvatarURL: entity.AvatarURL,
-		Phone:     entity.Phone,
-		JobTitle:  entity.JobTitle,
-		Roles:     make([]Role, 0, len(entity.Edges.Roles)),
-	}
-	for _, role := range entity.Edges.Roles {
-		result.Roles = append(result.Roles, Role{
-			ID:          role.ID,
-			Name:        role.Name,
-			Description: role.Description,
-		})
-	}
-	return result
 }

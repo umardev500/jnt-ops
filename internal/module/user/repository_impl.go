@@ -27,8 +27,10 @@ func (r *repositoryImpl) Hello(ctx context.Context) (string, error) {
 	return "Hello, world!", nil
 }
 
-func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filters ListFilters) ([]*ent.User, error) {
-	query := r.client.User.Query().WithRoles()
+func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filters ListFilters) ([]User, error) {
+	query := r.client.User.Query().WithRoles(func(roleQuery *ent.RoleQuery) {
+		roleQuery.Where(role.DeletedAtIsNil())
+	})
 	if filters.Deleted != nil && *filters.Deleted {
 		query.Where(user.DeletedAtNotNil())
 	} else {
@@ -45,7 +47,7 @@ func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filte
 		))
 	}
 	if filters.RoleID > 0 {
-		query.Where(user.HasRolesWith(role.ID(filters.RoleID)))
+		query.Where(user.HasRolesWith(role.ID(filters.RoleID), role.DeletedAtIsNil()))
 	}
 	if page.BeforeID > 0 {
 		query.Where(user.IDLT(page.BeforeID))
@@ -57,25 +59,54 @@ func (r *repositoryImpl) List(ctx context.Context, page pagination.Params, filte
 	if page.Backward {
 		order = user.ByID(sql.OrderAsc())
 	}
-	return query.Order(order).Limit(page.Limit + 1).All(ctx)
+	entities, err := query.Order(order).Limit(page.Limit + 1).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]User, 0, len(entities))
+	for _, entity := range entities {
+		items = append(items, userDTO(entity))
+	}
+	return items, nil
 }
 
-func (r *repositoryImpl) Get(ctx context.Context, id int) (*ent.User, error) {
-	return r.client.User.Query().Where(user.ID(id), user.DeletedAtIsNil()).WithRoles().Only(ctx)
+func (r *repositoryImpl) Get(ctx context.Context, id int) (User, error) {
+	entity, err := r.userEntity(ctx, r.client, id)
+	if err != nil {
+		return User{}, err
+	}
+	return userDTO(entity), nil
 }
 
-func (r *repositoryImpl) Create(ctx context.Context, name, username, email string, age *int, bio, phone, jobTitle, passwordHash string, roleIDs []int) (*ent.User, error) {
+func (r *repositoryImpl) userEntity(ctx context.Context, client *ent.Client, id int) (*ent.User, error) {
+	return client.User.Query().
+		Where(user.ID(id), user.DeletedAtIsNil()).
+		WithRoles(func(roleQuery *ent.RoleQuery) {
+			roleQuery.Where(role.DeletedAtIsNil())
+		}).
+		Only(ctx)
+}
+
+func (r *repositoryImpl) GetPasswordHash(ctx context.Context, id int) (string, error) {
+	entity, err := r.client.User.Query().Where(user.ID(id), user.DeletedAtIsNil()).Only(ctx)
+	if err != nil {
+		return "", fmt.Errorf("get password hash for user %d: %w", id, err)
+	}
+	return entity.PasswordHash, nil
+}
+
+func (r *repositoryImpl) Create(ctx context.Context, name, username, email string, age *int, bio, phone, jobTitle, passwordHash string, roleIDs []int) (User, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin user creation transaction: %w", err)
+		return User{}, fmt.Errorf("begin user creation transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	roleCount, err := tx.Client().Role.Query().Where(role.IDIn(roleIDs...)).Count(ctx)
+	roleCount, err := tx.Client().Role.Query().Where(role.IDIn(roleIDs...), role.DeletedAtIsNil()).Count(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("validate assigned roles: %w", err)
+		return User{}, fmt.Errorf("validate assigned roles: %w", err)
 	}
 	if roleCount != len(roleIDs) {
-		return nil, fmt.Errorf("%w: one or more role ids do not exist", ErrInvalidInput)
+		return User{}, fmt.Errorf("%w: one or more role ids do not exist", ErrInvalidInput)
 	}
 	create := tx.Client().User.Create().
 		SetName(name).
@@ -91,16 +122,16 @@ func (r *repositoryImpl) Create(ctx context.Context, name, username, email strin
 	}
 	entity, err := create.Save(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("create user: %w", err)
+		return User{}, fmt.Errorf("create user: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit user creation: %w", err)
+		return User{}, fmt.Errorf("commit user creation: %w", err)
 	}
 	return r.Get(ctx, entity.ID)
 }
 
-func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, email string, age *int, bio, phone, jobTitle string, passwordHash *string) (*ent.User, error) {
-	update := r.client.User.UpdateOneID(id).
+func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, email string, age *int, bio, phone, jobTitle string, passwordHash *string) (User, error) {
+	update := r.client.User.UpdateOneID(id).Where(user.DeletedAtIsNil()).
 		SetName(name).
 		SetUsername(username).
 		SetEmail(email).
@@ -115,18 +146,18 @@ func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, ema
 	}
 	entity, err := update.Save(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("update user %d: %w", id, err)
+		return User{}, fmt.Errorf("update user %d: %w", id, err)
 	}
 	return r.Get(ctx, entity.ID)
 }
 
-func (r *repositoryImpl) Patch(ctx context.Context, id int, input PatchInput) (*ent.User, error) {
+func (r *repositoryImpl) Patch(ctx context.Context, id int, input PatchInput) (User, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin user patch transaction: %w", err)
+		return User{}, fmt.Errorf("begin user patch transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	update := tx.Client().User.UpdateOneID(id)
+	update := tx.Client().User.UpdateOneID(id).Where(user.DeletedAtIsNil())
 	if input.Name != nil {
 		update.SetName(*input.Name)
 	}
@@ -149,50 +180,57 @@ func (r *repositoryImpl) Patch(ctx context.Context, id int, input PatchInput) (*
 		update.SetAge(*input.Age)
 	}
 	if len(input.AddRoleIDs) > 0 {
+		roleCount, err := tx.Client().Role.Query().
+			Where(role.IDIn(input.AddRoleIDs...), role.DeletedAtIsNil()).
+			Count(ctx)
+		if err != nil {
+			_ = tx.Rollback()
+			return User{}, fmt.Errorf("validate added role ids: %w", err)
+		}
+		if roleCount != len(input.AddRoleIDs) {
+			_ = tx.Rollback()
+			return User{}, fmt.Errorf("%w: one or more added role ids do not exist", ErrInvalidInput)
+		}
 		update.AddRoleIDs(input.AddRoleIDs...)
 	}
 	if len(input.RemoveRoleIDs) > 0 {
 		update.RemoveRoleIDs(input.RemoveRoleIDs...)
 	}
 	if _, err := update.Save(ctx); err != nil {
-		return nil, fmt.Errorf("patch user %d: %w", id, err)
+		return User{}, fmt.Errorf("patch user %d: %w", id, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit user patch: %w", err)
+		return User{}, fmt.Errorf("commit user patch: %w", err)
 	}
 	return r.Get(ctx, id)
 }
 
 func (r *repositoryImpl) SetPasswordHash(ctx context.Context, id int, passwordHash string) error {
-	if _, err := r.client.User.UpdateOneID(id).SetPasswordHash(passwordHash).Save(ctx); err != nil {
+	if _, err := r.client.User.UpdateOneID(id).Where(user.DeletedAtIsNil()).SetPasswordHash(passwordHash).Save(ctx); err != nil {
 		return fmt.Errorf("change password for user %d: %w", id, err)
 	}
 	return nil
 }
 
-func (r *repositoryImpl) UpdateProfile(ctx context.Context, id int, input ProfileInput) (*ent.User, error) {
-	entity, err := r.client.User.UpdateOneID(id).
+func (r *repositoryImpl) UpdateProfile(ctx context.Context, id int, input ProfileInput) (User, error) {
+	entity, err := r.client.User.UpdateOneID(id).Where(user.DeletedAtIsNil()).
 		SetName(input.Name).
 		SetBio(input.Bio).
 		SetPhone(input.Phone).
 		SetJobTitle(input.JobTitle).
 		Save(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("update profile for user %d: %w", id, err)
+		return User{}, fmt.Errorf("update profile for user %d: %w", id, err)
 	}
 	return r.Get(ctx, entity.ID)
 }
 
-func (r *repositoryImpl) SetAvatar(ctx context.Context, id int, avatarURL string) (*ent.User, error) {
-	entity, err := r.client.User.UpdateOneID(id).SetAvatarURL(avatarURL).Save(ctx)
+func (r *repositoryImpl) SetAvatar(ctx context.Context, id int, avatarURL string) (User, error) {
+	entity, err := r.client.User.UpdateOneID(id).Where(user.DeletedAtIsNil()).SetAvatarURL(avatarURL).Save(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("update avatar for user %d: %w", id, err)
+		return User{}, fmt.Errorf("update avatar for user %d: %w", id, err)
 	}
 	return r.Get(ctx, entity.ID)
-}
-
-func (r *repositoryImpl) Delete(ctx context.Context, id int) error {
-	return r.SoftDelete(ctx, id, id)
 }
 
 func (r *repositoryImpl) SoftDelete(ctx context.Context, id, actorID int) error {
@@ -204,15 +242,40 @@ func (r *repositoryImpl) SoftDelete(ctx context.Context, id, actorID int) error 
 }
 
 func (r *repositoryImpl) HardDelete(ctx context.Context, id int) error {
-	if err := r.client.User.DeleteOneID(id).Exec(ctx); err != nil {
+	if err := r.client.User.DeleteOneID(id).Where(user.DeletedAtNotNil()).Exec(ctx); err != nil {
 		return fmt.Errorf("hard delete user %d: %w", id, err)
 	}
 	return nil
 }
 
-func (r *repositoryImpl) Restore(ctx context.Context, id int) (*ent.User, error) {
+func (r *repositoryImpl) Restore(ctx context.Context, id int) (User, error) {
 	if _, err := r.client.User.UpdateOneID(id).Where(user.DeletedAtNotNil()).ClearDeletedAt().ClearDeletedByID().Save(ctx); err != nil {
-		return nil, fmt.Errorf("restore user %d: %w", id, err)
+		return User{}, fmt.Errorf("restore user %d: %w", id, err)
 	}
 	return r.Get(ctx, id)
+}
+
+func userDTO(entity *ent.User) User {
+	result := User{
+		ID:          entity.ID,
+		Name:        entity.Name,
+		Username:    entity.Username,
+		Email:       entity.Email,
+		Age:         entity.Age,
+		Bio:         entity.Bio,
+		AvatarURL:   entity.AvatarURL,
+		Phone:       entity.Phone,
+		JobTitle:    entity.JobTitle,
+		Roles:       make([]Role, 0, len(entity.Edges.Roles)),
+		DeletedAt:   entity.DeletedAt,
+		DeletedByID: entity.DeletedByID,
+	}
+	for _, assignedRole := range entity.Edges.Roles {
+		result.Roles = append(result.Roles, Role{
+			ID:          assignedRole.ID,
+			Name:        assignedRole.Name,
+			Description: assignedRole.Description,
+		})
+	}
+	return result
 }

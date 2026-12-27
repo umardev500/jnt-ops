@@ -1,5 +1,5 @@
 @baseUrl = http://localhost:3001
-@pageSize = 20
+@pageSize = 1
 @scannerId = 1
 
 # ------------------------------------------------------------------------
@@ -37,8 +37,20 @@ GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&cursor={{scannerHistoryS
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
-### Search scanner transactions by borrower name or username
-GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&q=developer
+### Search scanner transactions by borrower and active status
+# @name filteredScannerHistoryFirstPage
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&user_id=1&active=false
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next filtered scanner history page
+# @name filteredScannerHistorySecondPage
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&user_id=1&active=false&cursor={{filteredScannerHistoryFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous filtered scanner history page
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&user_id=1&active=false&cursor={{filteredScannerHistorySecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

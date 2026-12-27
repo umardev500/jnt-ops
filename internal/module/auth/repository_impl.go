@@ -25,7 +25,7 @@ func NewRepository(client *ent.Client) Repository {
 }
 
 func (r *entRepository) FindCredentialsByUsername(ctx context.Context, username string) (UserCredentials, error) {
-	entity, err := r.client.User.Query().Where(user.Username(username)).Only(ctx)
+	entity, err := r.client.User.Query().Where(user.Username(username), user.DeletedAtIsNil()).Only(ctx)
 	if ent.IsNotFound(err) {
 		return UserCredentials{}, ErrUserNotFound
 	}
@@ -37,9 +37,9 @@ func (r *entRepository) FindCredentialsByUsername(ctx context.Context, username 
 
 func (r *entRepository) FindCurrentUser(ctx context.Context, id int) (CurrentUserResponse, error) {
 	entity, err := r.client.User.Query().
-		Where(user.ID(id)).
+		Where(user.ID(id), user.DeletedAtIsNil()).
 		WithRoles(func(roleQuery *ent.RoleQuery) {
-			roleQuery.Order(role.ByID(sql.OrderAsc())).
+			roleQuery.Where(role.DeletedAtIsNil()).Order(role.ByID(sql.OrderAsc())).
 				WithPermissions(func(permissionQuery *ent.PermissionQuery) {
 					permissionQuery.Order(permission.ByID(sql.OrderAsc())).
 						WithFeature(func(featureQuery *ent.FeatureQuery) {

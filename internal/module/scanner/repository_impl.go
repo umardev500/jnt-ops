@@ -33,7 +33,7 @@ func NewRepository(client *ent.Client) Repository {
 	return &entRepository{client: client}
 }
 
-func (r *entRepository) List(ctx context.Context, page pagination.Params, filters ListFilters) ([]*ent.Scanner, error) {
+func (r *entRepository) List(ctx context.Context, page pagination.Params, filters ListFilters) ([]Scanner, error) {
 	query := r.client.Scanner.Query().
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
 			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
@@ -70,10 +70,26 @@ func (r *entRepository) List(ctx context.Context, page pagination.Params, filter
 	if page.Backward {
 		order = scanner.ByID(sql.OrderAsc())
 	}
-	return query.Order(order).Limit(page.Limit + 1).All(ctx)
+	entities, err := query.Order(order).Limit(page.Limit + 1).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Scanner, 0, len(entities))
+	for _, entity := range entities {
+		items = append(items, scannerDTO(entity))
+	}
+	return items, nil
 }
 
-func (r *entRepository) Get(ctx context.Context, id int) (*ent.Scanner, error) {
+func (r *entRepository) Get(ctx context.Context, id int) (Scanner, error) {
+	entity, err := r.scannerEntity(ctx, id)
+	if err != nil {
+		return Scanner{}, err
+	}
+	return scannerDTO(entity), nil
+}
+
+func (r *entRepository) scannerEntity(ctx context.Context, id int) (*ent.Scanner, error) {
 	return r.client.Scanner.Query().
 		Where(scanner.ID(id)).
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
@@ -82,16 +98,20 @@ func (r *entRepository) Get(ctx context.Context, id int) (*ent.Scanner, error) {
 		Only(ctx)
 }
 
-func (r *entRepository) GetByAndroidID(ctx context.Context, androidID string) (*ent.Scanner, error) {
-	return r.client.Scanner.Query().
+func (r *entRepository) GetByAndroidID(ctx context.Context, androidID string) (Scanner, error) {
+	entity, err := r.client.Scanner.Query().
 		Where(scanner.AndroidIDEQ(androidID), scanner.DeletedAtIsNil()).
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
 			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
 		}).
 		Only(ctx)
+	if err != nil {
+		return Scanner{}, err
+	}
+	return scannerDTO(entity), nil
 }
 
-func (r *entRepository) Create(ctx context.Context, input ScannerInput) (*ent.Scanner, error) {
+func (r *entRepository) Create(ctx context.Context, input ScannerInput) (Scanner, error) {
 	create := r.client.Scanner.Create().SetAssetTag(input.AssetTag).SetName(input.Name)
 	if input.Model != "" {
 		create.SetModel(input.Model)
@@ -108,12 +128,12 @@ func (r *entRepository) Create(ctx context.Context, input ScannerInput) (*ent.Sc
 		SetSdkInt(input.SDKInt)
 	entity, err := create.Save(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("create scanner: %w", err)
+		return Scanner{}, fmt.Errorf("create scanner: %w", err)
 	}
 	return r.Get(ctx, entity.ID)
 }
 
-func (r *entRepository) Update(ctx context.Context, id int, input ScannerInput) (*ent.Scanner, error) {
+func (r *entRepository) Update(ctx context.Context, id int, input ScannerInput) (Scanner, error) {
 	update := r.client.Scanner.UpdateOneID(id).Where(scanner.DeletedAtIsNil()).SetAssetTag(input.AssetTag).SetName(input.Name)
 	if input.Model == "" {
 		update.ClearModel()
@@ -133,12 +153,12 @@ func (r *entRepository) Update(ctx context.Context, id int, input ScannerInput) 
 		SetAndroidVersion(input.AndroidVersion).
 		SetSdkInt(input.SDKInt)
 	if _, err := update.Save(ctx); err != nil {
-		return nil, fmt.Errorf("update scanner %d: %w", id, err)
+		return Scanner{}, fmt.Errorf("update scanner %d: %w", id, err)
 	}
 	return r.Get(ctx, id)
 }
 
-func (r *entRepository) Patch(ctx context.Context, id int, input ScannerPatchInput) (*ent.Scanner, error) {
+func (r *entRepository) Patch(ctx context.Context, id int, input ScannerPatchInput) (Scanner, error) {
 	update := r.client.Scanner.UpdateOneID(id).Where(scanner.DeletedAtIsNil())
 	if input.AssetTag != nil {
 		update.SetAssetTag(*input.AssetTag)
@@ -186,42 +206,42 @@ func (r *entRepository) Patch(ctx context.Context, id int, input ScannerPatchInp
 		update.SetSdkInt(*input.SDKInt)
 	}
 	if _, err := update.Save(ctx); err != nil {
-		return nil, fmt.Errorf("patch scanner %d: %w", id, err)
+		return Scanner{}, fmt.Errorf("patch scanner %d: %w", id, err)
 	}
 	return r.Get(ctx, id)
 }
 
-func (r *entRepository) SetStatus(ctx context.Context, id int, status string) (*ent.Scanner, error) {
+func (r *entRepository) SetStatus(ctx context.Context, id int, status string) (Scanner, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin scanner status transaction: %w", err)
+		return Scanner{}, fmt.Errorf("begin scanner status transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Client().Scanner.Query().Where(scanner.ID(id), scanner.DeletedAtIsNil()).Only(ctx); err != nil {
-		return nil, fmt.Errorf("find scanner %d: %w", id, err)
+		return Scanner{}, fmt.Errorf("find scanner %d: %w", id, err)
 	}
 	activeMaintenance, err := tx.Client().ScannerMaintenance.Query().Where(
 		scannermaintenance.HasScannerWith(scanner.ID(id)),
 		scannermaintenance.StatusIn(scannermaintenance.StatusReported, scannermaintenance.StatusInProgress),
 	).Exist(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("check active maintenance for scanner %d: %w", id, err)
+		return Scanner{}, fmt.Errorf("check active maintenance for scanner %d: %w", id, err)
 	}
 	if activeMaintenance && status != string(scanner.StatusMaintenance) {
-		return nil, ErrActiveMaintenance
+		return Scanner{}, ErrActiveMaintenance
 	}
 	if _, err := tx.Client().Scanner.UpdateOneID(id).
 		Where(scanner.StatusNEQ(scanner.StatusInUse)).
 		SetStatus(scanner.Status(status)).
 		Save(ctx); err != nil {
 		if ent.IsNotFound(err) {
-			return nil, ErrUnavailable
+			return Scanner{}, ErrUnavailable
 		}
-		return nil, fmt.Errorf("set scanner %d status: %w", id, err)
+		return Scanner{}, fmt.Errorf("set scanner %d status: %w", id, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit scanner status transaction: %w", err)
+		return Scanner{}, fmt.Errorf("commit scanner status transaction: %w", err)
 	}
 	return r.Get(ctx, id)
 }
@@ -300,17 +320,17 @@ func (r *entRepository) HardDelete(ctx context.Context, id int) error {
 	return nil
 }
 
-func (r *entRepository) Restore(ctx context.Context, id int) (*ent.Scanner, error) {
+func (r *entRepository) Restore(ctx context.Context, id int) (Scanner, error) {
 	if _, err := r.client.Scanner.UpdateOneID(id).Where(scanner.DeletedAtNotNil()).
 		ClearDeletedAt().
 		ClearDeletedByID().
 		Save(ctx); err != nil {
-		return nil, fmt.Errorf("restore scanner %d: %w", id, err)
+		return Scanner{}, fmt.Errorf("restore scanner %d: %w", id, err)
 	}
 	return r.Get(ctx, id)
 }
 
-func (r *entRepository) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) ([]*ent.ScannerTransaction, error) {
+func (r *entRepository) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) ([]UsageTransaction, error) {
 	query := r.client.ScannerTransaction.Query()
 	if id > 0 {
 		if _, err := r.client.Scanner.Query().Where(scanner.ID(id)).Only(ctx); err != nil {
@@ -352,15 +372,23 @@ func (r *entRepository) History(ctx context.Context, id int, page pagination.Par
 	if page.Backward {
 		order = scannertransaction.ByID(sql.OrderAsc())
 	}
-	return query.
+	entities, err := query.
 		WithUser().
 		WithScanner().
 		Order(order).
 		Limit(page.Limit + 1).
 		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]UsageTransaction, 0, len(entities))
+	for _, entity := range entities {
+		items = append(items, transactionDTO(entity))
+	}
+	return items, nil
 }
 
-func (r *entRepository) ListMaintenance(ctx context.Context, page pagination.Params, scannerID int, filters MaintenanceFilters) ([]*ent.ScannerMaintenance, error) {
+func (r *entRepository) ListMaintenance(ctx context.Context, page pagination.Params, scannerID int, filters MaintenanceFilters) ([]MaintenanceRecord, error) {
 	query := r.client.ScannerMaintenance.Query().WithScanner()
 	if scannerID > 0 {
 		if _, err := r.client.Scanner.Query().Where(scanner.ID(scannerID)).Only(ctx); err != nil {
@@ -389,39 +417,47 @@ func (r *entRepository) ListMaintenance(ctx context.Context, page pagination.Par
 	if page.Backward {
 		order = scannermaintenance.ByID(sql.OrderAsc())
 	}
-	return query.Order(order).Limit(page.Limit + 1).All(ctx)
+	entities, err := query.Order(order).Limit(page.Limit + 1).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]MaintenanceRecord, 0, len(entities))
+	for _, entity := range entities {
+		items = append(items, maintenanceDTO(entity))
+	}
+	return items, nil
 }
 
-func (r *entRepository) ReportMaintenance(ctx context.Context, scannerID, reporterID int, issue string) (*ent.ScannerMaintenance, error) {
+func (r *entRepository) ReportMaintenance(ctx context.Context, scannerID, reporterID int, issue string) (MaintenanceRecord, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin scanner maintenance transaction: %w", err)
+		return MaintenanceRecord{}, fmt.Errorf("begin scanner maintenance transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID), scanner.DeletedAtIsNil()).Only(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("find scanner %d: %w", scannerID, err)
+		return MaintenanceRecord{}, fmt.Errorf("find scanner %d: %w", scannerID, err)
 	}
 	if device.Status == scanner.StatusInUse {
-		return nil, ErrUnavailable
+		return MaintenanceRecord{}, ErrUnavailable
 	}
 	active, err := tx.Client().ScannerMaintenance.Query().Where(
 		scannermaintenance.HasScannerWith(scanner.ID(scannerID)),
 		scannermaintenance.StatusIn(scannermaintenance.StatusReported, scannermaintenance.StatusInProgress),
 	).Exist(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("check active maintenance for scanner %d: %w", scannerID, err)
+		return MaintenanceRecord{}, fmt.Errorf("check active maintenance for scanner %d: %w", scannerID, err)
 	}
 	if active {
-		return nil, ErrActiveMaintenance
+		return MaintenanceRecord{}, ErrActiveMaintenance
 	}
 	if _, err := tx.Client().Scanner.UpdateOneID(scannerID).
 		Where(scanner.DeletedAtIsNil()).
 		Where(scanner.StatusNEQ(scanner.StatusInUse)).
 		SetStatus(scanner.StatusMaintenance).
 		Save(ctx); err != nil {
-		return nil, ErrUnavailable
+		return MaintenanceRecord{}, ErrUnavailable
 	}
 	created, err := tx.Client().ScannerMaintenance.Create().
 		SetScannerID(scannerID).
@@ -429,18 +465,22 @@ func (r *entRepository) ReportMaintenance(ctx context.Context, scannerID, report
 		SetIssue(issue).
 		Save(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("create scanner maintenance request: %w", err)
+		return MaintenanceRecord{}, fmt.Errorf("create scanner maintenance request: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit scanner maintenance request: %w", err)
+		return MaintenanceRecord{}, fmt.Errorf("commit scanner maintenance request: %w", err)
 	}
-	return r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(created.ID)).WithScanner().Only(ctx)
+	entity, err := r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(created.ID)).WithScanner().Only(ctx)
+	if err != nil {
+		return MaintenanceRecord{}, err
+	}
+	return maintenanceDTO(entity), nil
 }
 
-func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, recordID int, input MaintenanceUpdateInput) (*ent.ScannerMaintenance, error) {
+func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, recordID int, input MaintenanceUpdateInput) (MaintenanceRecord, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin scanner maintenance update: %w", err)
+		return MaintenanceRecord{}, fmt.Errorf("begin scanner maintenance update: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -449,10 +489,10 @@ func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, record
 		scannermaintenance.HasScannerWith(scanner.ID(scannerID)),
 	).Only(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("find scanner maintenance record %d: %w", recordID, err)
+		return MaintenanceRecord{}, fmt.Errorf("find scanner maintenance record %d: %w", recordID, err)
 	}
 	if record.Status == scannermaintenance.StatusCompleted {
-		return nil, ErrMaintenanceTransition
+		return MaintenanceRecord{}, ErrMaintenanceTransition
 	}
 
 	update := tx.Client().ScannerMaintenance.UpdateOneID(recordID).
@@ -482,19 +522,19 @@ func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, record
 				repairNotes = *input.RepairNotes
 			}
 			if strings.TrimSpace(repairNotes) == "" {
-				return nil, fmt.Errorf("%w: repair_notes are required to complete maintenance", ErrInvalidInput)
+				return MaintenanceRecord{}, fmt.Errorf("%w: repair_notes are required to complete maintenance", ErrInvalidInput)
 			}
 			update.SetCompletedAt(time.Now().UTC())
 		default:
-			return nil, ErrMaintenanceTransition
+			return MaintenanceRecord{}, ErrMaintenanceTransition
 		}
 		update.SetStatus(target)
 	}
 	if _, err := update.Save(ctx); err != nil {
 		if ent.IsNotFound(err) {
-			return nil, ErrMaintenanceTransition
+			return MaintenanceRecord{}, ErrMaintenanceTransition
 		}
-		return nil, fmt.Errorf("update scanner maintenance record %d: %w", recordID, err)
+		return MaintenanceRecord{}, fmt.Errorf("update scanner maintenance record %d: %w", recordID, err)
 	}
 
 	if input.Status != nil && *input.Status == string(scannermaintenance.StatusCompleted) {
@@ -502,53 +542,61 @@ func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, record
 			Where(scanner.StatusEQ(scanner.StatusMaintenance)).
 			SetStatus(scanner.StatusAvailable).
 			Save(ctx); err != nil {
-			return nil, ErrMaintenanceTransition
+			return MaintenanceRecord{}, ErrMaintenanceTransition
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit scanner maintenance update: %w", err)
+		return MaintenanceRecord{}, fmt.Errorf("commit scanner maintenance update: %w", err)
 	}
-	return r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(recordID)).WithScanner().Only(ctx)
+	entity, err := r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(recordID)).WithScanner().Only(ctx)
+	if err != nil {
+		return MaintenanceRecord{}, err
+	}
+	return maintenanceDTO(entity), nil
 }
 
-func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int) (*ent.ScannerTransaction, error) {
+func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin scanner checkout transaction: %w", err)
+		return UsageTransaction{}, fmt.Errorf("begin scanner checkout transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID), scanner.DeletedAtIsNil()).Only(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("find scanner %d: %w", scannerID, err)
+		return UsageTransaction{}, fmt.Errorf("find scanner %d: %w", scannerID, err)
 	}
 	if device.Status != scanner.StatusAvailable {
-		return nil, ErrUnavailable
+		return UsageTransaction{}, ErrUnavailable
 	}
 	if _, err := tx.Client().Scanner.UpdateOneID(scannerID).
 		Where(scanner.DeletedAtIsNil()).
 		Where(scanner.StatusEQ(scanner.StatusAvailable)).
 		SetStatus(scanner.StatusInUse).
 		Save(ctx); err != nil {
-		return nil, ErrUnavailable
+		return UsageTransaction{}, ErrUnavailable
 	}
 	checkout, err := tx.Client().ScannerTransaction.Create().
 		SetScannerID(scannerID).
 		SetUserID(userID).
 		Save(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("record scanner checkout: %w", err)
+		return UsageTransaction{}, fmt.Errorf("record scanner checkout: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit scanner checkout: %w", err)
+		return UsageTransaction{}, fmt.Errorf("commit scanner checkout: %w", err)
 	}
-	return r.client.ScannerTransaction.Query().Where(scannertransaction.ID(checkout.ID)).WithUser().WithScanner().Only(ctx)
+	entity, err := r.client.ScannerTransaction.Query().Where(scannertransaction.ID(checkout.ID)).WithUser().WithScanner().Only(ctx)
+	if err != nil {
+		return UsageTransaction{}, err
+	}
+	return transactionDTO(entity), nil
 }
 
-func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (*ent.ScannerTransaction, error) {
+func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("begin scanner return transaction: %w", err)
+		return UsageTransaction{}, fmt.Errorf("begin scanner return transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -561,33 +609,116 @@ func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (*ent
 		WithScanner().
 		Only(ctx)
 	if ent.IsNotFound(err) {
-		return nil, ErrNotCheckedOut
+		return UsageTransaction{}, ErrNotCheckedOut
 	}
 	if err != nil {
-		return nil, fmt.Errorf("find active checkout for scanner %d: %w", scannerID, err)
+		return UsageTransaction{}, fmt.Errorf("find active checkout for scanner %d: %w", scannerID, err)
 	}
 	owner, err := active.Edges.UserOrErr()
 	if err != nil {
-		return nil, fmt.Errorf("load scanner checkout owner: %w", err)
+		return UsageTransaction{}, fmt.Errorf("load scanner checkout owner: %w", err)
 	}
 	if owner.ID != userID {
-		return nil, ErrCheckoutOwnerMismatch
+		return UsageTransaction{}, ErrCheckoutOwnerMismatch
 	}
 	device, err := tx.Client().Scanner.Query().Where(scanner.ID(scannerID), scanner.DeletedAtIsNil()).Only(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("find scanner %d: %w", scannerID, err)
+		return UsageTransaction{}, fmt.Errorf("find scanner %d: %w", scannerID, err)
 	}
 	returnedAt := time.Now().UTC()
 	if _, err := active.Update().SetReturnedAt(returnedAt).Save(ctx); err != nil {
-		return nil, fmt.Errorf("record scanner return: %w", err)
+		return UsageTransaction{}, fmt.Errorf("record scanner return: %w", err)
 	}
 	if _, err := tx.Client().Scanner.UpdateOneID(device.ID).Where(scanner.DeletedAtIsNil()).SetStatus(scanner.StatusAvailable).Save(ctx); err != nil {
-		return nil, fmt.Errorf("mark scanner available: %w", err)
+		return UsageTransaction{}, fmt.Errorf("mark scanner available: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit scanner return: %w", err)
+		return UsageTransaction{}, fmt.Errorf("commit scanner return: %w", err)
 	}
-	return r.client.ScannerTransaction.Query().Where(scannertransaction.ID(active.ID)).WithUser().WithScanner().Only(ctx)
+	entity, err := r.client.ScannerTransaction.Query().Where(scannertransaction.ID(active.ID)).WithUser().WithScanner().Only(ctx)
+	if err != nil {
+		return UsageTransaction{}, err
+	}
+	return transactionDTO(entity), nil
+}
+
+func scannerDTO(entity *ent.Scanner) Scanner {
+	result := Scanner{
+		ID:             entity.ID,
+		AssetTag:       entity.AssetTag,
+		Name:           entity.Name,
+		Model:          entity.Model,
+		AndroidID:      entity.AndroidID,
+		Manufacturer:   entity.Manufacturer,
+		Brand:          entity.Brand,
+		Device:         entity.Device,
+		Product:        entity.Product,
+		AndroidVersion: entity.AndroidVersion,
+		SDKInt:         entity.SdkInt,
+		Status:         string(entity.Status),
+		DeletedAt:      entity.DeletedAt,
+		DeletedByID:    entity.DeletedByID,
+	}
+	if entity.SerialNumber != nil {
+		result.SerialNumber = *entity.SerialNumber
+	}
+	for _, transaction := range entity.Edges.Transactions {
+		user, err := transaction.Edges.UserOrErr()
+		if err != nil {
+			continue
+		}
+		summary := userSummaryDTO(user)
+		if transaction.ReturnedAt == nil {
+			result.CurrentUser = &summary
+			checkedOutAt := transaction.CheckedOutAt
+			result.CurrentCheckoutAt = &checkedOutAt
+		} else if result.LastUsedBy == nil {
+			result.LastUsedBy = &summary
+		}
+	}
+	return result
+}
+
+func transactionDTO(entity *ent.ScannerTransaction) UsageTransaction {
+	result := UsageTransaction{
+		ID:           entity.ID,
+		CheckedOutAt: entity.CheckedOutAt,
+		ReturnedAt:   entity.ReturnedAt,
+	}
+	if user, err := entity.Edges.UserOrErr(); err == nil {
+		result.User = userSummaryDTO(user)
+	}
+	if device, err := entity.Edges.ScannerOrErr(); err == nil {
+		result.ScannerID = device.ID
+		result.AssetTag = device.AssetTag
+	}
+	return result
+}
+
+func maintenanceDTO(entity *ent.ScannerMaintenance) MaintenanceRecord {
+	result := MaintenanceRecord{
+		ID:              entity.ID,
+		ReportedByID:    entity.ReportedByID,
+		Issue:           entity.Issue,
+		Status:          string(entity.Status),
+		Diagnosis:       entity.Diagnosis,
+		RepairNotes:     entity.RepairNotes,
+		ServiceProvider: entity.ServiceProvider,
+		CostCents:       entity.CostCents,
+		ReportedAt:      entity.ReportedAt,
+		StartedAt:       entity.StartedAt,
+		CompletedAt:     entity.CompletedAt,
+	}
+	if device, err := entity.Edges.ScannerOrErr(); err == nil {
+		result.ScannerID = device.ID
+		result.AssetTag = device.AssetTag
+		result.ScannerName = device.Name
+	}
+	return result
+}
+
+func userSummaryDTO(entity *ent.User) UserSummary {
+	return UserSummary{ID: entity.ID, Name: entity.Name, Username: entity.Username}
 }
 
 func optionalString(value string) *string {

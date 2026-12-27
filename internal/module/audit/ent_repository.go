@@ -41,7 +41,7 @@ func (r *entRepository) Record(ctx context.Context, event Event) error {
 	return nil
 }
 
-func (r *entRepository) List(ctx context.Context, page pagination.Params, filters Filters) ([]*ent.AuditEvent, error) {
+func (r *entRepository) List(ctx context.Context, page pagination.Params, filters Filters) ([]Event, error) {
 	query := r.client.AuditEvent.Query()
 	if page.Search != "" {
 		query.Where(auditevent.Or(
@@ -72,5 +72,25 @@ func (r *entRepository) List(ctx context.Context, page pagination.Params, filter
 	if page.Backward {
 		order = auditevent.ByID(sql.OrderAsc())
 	}
-	return query.Order(order).Limit(page.Limit + 1).All(ctx)
+	entities, err := query.Order(order).Limit(page.Limit + 1).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Event, 0, len(entities))
+	for _, entity := range entities {
+		items = append(items, Event{
+			ID:         entity.ID,
+			ActorID:    entity.ActorID,
+			Action:     entity.Action,
+			Resource:   entity.Resource,
+			ResourceID: entity.ResourceID,
+			Method:     entity.Method,
+			Path:       entity.Path,
+			StatusCode: entity.StatusCode,
+			IPAddress:  entity.IPAddress,
+			UserAgent:  entity.UserAgent,
+			CreatedAt:  entity.CreatedAt,
+		})
+	}
+	return items, nil
 }

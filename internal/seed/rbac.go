@@ -38,6 +38,7 @@ var rbacCatalog = []featureSeed{
 		description: "Manage roles and permissions",
 		permissions: []permissionSeed{
 			{name: "manage", description: "Manage roles, permissions, and assignments"},
+			{name: "hard_delete", description: "Permanently delete roles"},
 		},
 	},
 	{

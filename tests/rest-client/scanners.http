@@ -37,8 +37,57 @@ GET {{baseUrl}}/api/scanners?limit={{pageSize}}&q=warehouse&status=available&cur
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
-### List all scanners
+### List scanners without filters
+# @name allScannersFirstPage
 GET {{baseUrl}}/api/scanners?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next unfiltered scanner page
+# @name allScannersSecondPage
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&cursor={{allScannersFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous unfiltered scanner page
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&cursor={{allScannersSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+# ------------------------------------------------------------------------
+# MAINTENANCE QUEUE
+# ------------------------------------------------------------------------
+### List the maintenance queue without filters
+# @name maintenanceFirstPage
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next maintenance queue page
+# @name maintenanceSecondPage
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&cursor={{maintenanceFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous maintenance queue page
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&cursor={{maintenanceSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Start a filtered maintenance queue
+# @name filteredMaintenanceFirstPage
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&q=screen&status=reported
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next filtered maintenance page
+# @name filteredMaintenanceSecondPage
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&q=screen&status=reported&cursor={{filteredMaintenanceFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous filtered maintenance page
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&q=screen&status=reported&cursor={{filteredMaintenanceSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

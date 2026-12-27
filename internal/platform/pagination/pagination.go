@@ -36,27 +36,16 @@ func ParseSearch(value string) (string, error) {
 	return value, nil
 }
 
-type Info struct {
-	Limit      int    `json:"limit"`
-	NextCursor string `json:"next_cursor,omitempty"`
-	HasMore    bool   `json:"has_more"`
-}
-
 type CursorMeta struct {
 	PerPage    int    `json:"per_page"`
-	NextCursor string `json:"next_cursor,omitempty"`
-	PrevCursor string `json:"prev_cursor,omitempty"`
+	NextCursor string `json:"next_cursor"`
+	PrevCursor string `json:"prev_cursor"`
 	HasMore    bool   `json:"has_more"`
 }
 
 type CursorPage[T any] struct {
 	Items []T        `json:"items"`
 	Meta  CursorMeta `json:"meta"`
-}
-
-type Page[T any] struct {
-	Items      []T  `json:"items"`
-	Pagination Info `json:"pagination"`
 }
 
 func Parse(limitValue, cursorValue string) (Params, error) {
@@ -120,20 +109,4 @@ func BuildCursor[T any](items []T, params Params, id func(T) int) CursorPage[T] 
 func encodeCursor(id int, direction string) string {
 	value, _ := json.Marshal(cursor{ID: id, Direction: direction})
 	return base64.RawURLEncoding.EncodeToString(value)
-}
-
-func Build[T any](items []T, limit int, id func(T) int) Page[T] {
-	if items == nil {
-		items = make([]T, 0)
-	}
-	hasMore := len(items) > limit
-	if hasMore {
-		items = items[:limit]
-	}
-	info := Info{Limit: limit, HasMore: hasMore}
-	if hasMore && len(items) > 0 {
-		cursor := strconv.Itoa(id(items[len(items)-1]))
-		info.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(cursor))
-	}
-	return Page[T]{Items: items, Pagination: info}
 }

@@ -2,7 +2,7 @@
 @featureId = 1
 @adminRoleId = 1
 @userId = 2
-@pageSize = 20
+@pageSize = 1
 
 # ------------------------------------------------------------------------
 # AUTHENTICATION
@@ -31,12 +31,29 @@ Authorization: Bearer {{accessToken}}
 
 ### Get the next features page
 # @name featuresSecondPage
-GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&q=scanner&enabled=true&cursor={{featuresFirstPage.response.body.$.meta.next_cursor}}
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&cursor={{featuresFirstPage.response.body.$.meta.next_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Return to the previous features page
-GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&q=scanner&enabled=true&cursor={{featuresSecondPage.response.body.$.meta.prev_cursor}}
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&cursor={{featuresSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Start a filtered feature list
+# @name filteredFeaturesFirstPage
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&enabled=true
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next filtered features page
+# @name filteredFeaturesSecondPage
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&enabled=true&cursor={{filteredFeaturesFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous filtered features page
+GET {{baseUrl}}/api/rbac/features?limit={{pageSize}}&enabled=true&cursor={{filteredFeaturesSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -74,6 +91,23 @@ GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&include_permissions=false&curs
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
+### Start a filtered role list
+# @name filteredRolesFirstPage
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=a&include_permissions=false
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next filtered roles page
+# @name filteredRolesSecondPage
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=a&include_permissions=false&cursor={{filteredRolesFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous filtered roles page
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&q=a&include_permissions=false&cursor={{filteredRolesSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
 ### Get the seeded admin role
 GET {{baseUrl}}/api/rbac/roles/{{adminRoleId}}
 Accept: application/json
@@ -96,6 +130,7 @@ Authorization: Bearer {{accessToken}}
 ### Get the role created above
 GET {{baseUrl}}/api/rbac/roles/{{roleId}}
 Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Update a role
 PUT {{baseUrl}}/api/rbac/roles/{{roleId}}
@@ -127,4 +162,21 @@ Authorization: Bearer {{accessToken}}
 
 ### Delete a role
 DELETE {{baseUrl}}/api/rbac/roles/{{roleId}}
+Authorization: Bearer {{accessToken}}
+
+### Inspect soft deleted roles and verify deleted_by_id is recorded
+GET {{baseUrl}}/api/rbac/roles?limit={{pageSize}}&deleted=true
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Restore the soft deleted role
+PATCH {{baseUrl}}/api/rbac/roles/{{roleId}}/restore
+Authorization: Bearer {{accessToken}}
+
+### Soft delete the role again before permanent deletion
+DELETE {{baseUrl}}/api/rbac/roles/{{roleId}}
+Authorization: Bearer {{accessToken}}
+
+### Permanently delete the role
+DELETE {{baseUrl}}/api/rbac/roles/{{roleId}}/hard
 Authorization: Bearer {{accessToken}}

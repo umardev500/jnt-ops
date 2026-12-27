@@ -9,6 +9,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/module"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 	"github.com/umardev500/jnt-ops/internal/platform/upload"
@@ -22,7 +23,7 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string) fiber.Handler) {
+func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	router.Get("/hello", h.Hello)
 	router.Get("/users/me", h.GetOwnProfile)
 	router.Put("/users/me/profile", h.UpdateOwnProfile)

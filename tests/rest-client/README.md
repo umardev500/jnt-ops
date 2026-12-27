@@ -2,7 +2,7 @@
 
 These requests use the VS Code REST Client extension. Start the API with `go run ./cmd/api` and make sure the configured PostgreSQL database is available. In development, startup creates the Ent schema and seeds the RBAC catalog, a development login, and sample scanners.
 
-Open a `.http` file and select **Send Request** above a request. `hello.http` calls the public health and hello endpoints. `overview.http` demonstrates the dashboard summary; `audit.http` queries the audit trail; `users.http` demonstrates login and user CRUD; `rbac.http` covers roles, permissions, user-role assignment, and feature toggling; `scanners.http` demonstrates scanner registration and maintenance; `scanner-history.http` demonstrates scanner transaction history. Development startup seeds three sample scanners: one available scanner with a completed use history, one in maintenance, and one marked broken. The development login is `developer` / `dev-password-change-me` by default; configure `AUTH_DEV_USER_PASSWORD` to change the password. Send the login request first in each file, and send each create request before its corresponding follow-up requests.
+Open a `.http` file and select **Send Request** above a request. `hello.http` calls the public health and hello endpoints. `overview.http` demonstrates the dashboard summary; `audit.http` queries the audit trail; `users.http` demonstrates login and user CRUD; `rbac.http` covers roles, permissions, user-role assignment, and feature toggling; `scanners.http` demonstrates scanner registration and maintenance; `scanner-history.http` demonstrates scanner transaction history. Development startup seeds 15 sample scanners across available, in-use, maintenance, and broken states. The development login is `developer` / `dev-password-change-me` by default; configure `AUTH_DEV_USER_PASSWORD` to change the password. Send the login request first in each file, and send each create request before its corresponding follow-up requests.
 
 Development accounts for permission testing all use the configured `AUTH_DEV_USER_PASSWORD` (default `dev-password-change-me`): `developer` has the admin role, `scanner.viewer` can read scanners, `scanner.operator` can read, check out, return, and manage scanner maintenance, and `user.manager` can read and update users. Their seeded roles are additive and preserve any extra permissions already assigned in the database.
 
@@ -26,7 +26,8 @@ RBAC endpoints:
 - `POST /api/rbac/roles`
 - `PUT /api/rbac/roles/:id`
 - `PUT /api/rbac/roles/:id/permissions` with `{"permission_ids":[...]}`; this replaces the complete permission set, and an empty list clears it.
-- `DELETE /api/rbac/roles/:id`
+- `DELETE /api/rbac/roles/:id` soft deletes a role and records `deleted_at` and `deleted_by_id`; `GET /api/rbac/roles?deleted=true` lists deleted roles.
+- `PATCH /api/rbac/roles/:id/restore` restores a role. `DELETE /api/rbac/roles/:id/hard` permanently deletes a soft-deleted role and requires `rbac.hard_delete`.
 - `PUT /api/rbac/users/:id/roles` with `{"role_ids":[...]}`; this replaces the user's complete role set, and an empty list clears it.
 
 Authentication endpoint:
@@ -38,8 +39,8 @@ Pagination:
 
 - Collection endpoints accept `limit` and `cursor` query parameters. The default limit is 20 and the maximum is 100.
 - Collection endpoints accept case-insensitive substring search through `q` (up to 100 characters). Search and filters are applied before pagination; pass the returned cursor unchanged while keeping the same search and filter parameters.
-- Responses use `{"items":[...],"pagination":{"limit":20,"next_cursor":"...","has_more":true}}`.
-- Results are newest-first. When `has_more` is true, pass `next_cursor` unchanged as the next request's `cursor`; continue until `has_more` is false.
+- Responses use `{"items":[...],"meta":{"per_page":20,"next_cursor":"...","prev_cursor":"...","has_more":true}}`.
+- Results are newest-first. Pass `next_cursor` unchanged to fetch the next page or `prev_cursor` to go back. Keep the original search and filter parameters unchanged when paging filtered results.
 - This contract is shared from `internal/platform/pagination` and should be used by new collection endpoints.
 
 Scanner endpoints:
@@ -49,14 +50,14 @@ Scanner endpoints:
 - `POST /api/scanners/:id/maintenance` reports an issue, records the reporter, and atomically marks the scanner `maintenance`. Requires `scanners.maintenance`.
 - `GET /api/maintenance?status=reported|in_progress|completed` lists the maintenance queue; `GET /api/scanners/:id/maintenance` shows a scanner's maintenance history. Both support `q`, pagination, and `scanners.read`.
 - `PATCH /api/scanners/:id/maintenance/:maintenanceId` records `diagnosis`, `repair_notes`, `service_provider`, and `cost_cents`; move status from `reported` to `in_progress`, then to `completed`. Completion requires repair notes and returns the scanner to `available`.
-- `GET /api/scanners/:id/history?q=...&user_id=...&active=true|false` searches by borrower name/username and filters by borrower or active checkout state.
+- `GET /api/scanners/history?scanner_id=...&q=...&user_id=...&active=true|false` searches transaction and borrower details and filters by scanner, borrower, or active checkout state.
 - `GET /api/scanners` and `GET /api/scanners/:id` show scanner details, current user, and last user.
 - `POST /api/scanners` registers a scanner with a unique asset tag and optional serial number.
 - Scanner create/update also accepts `android_id`, `manufacturer`, `brand`, `model`, `device`, `product`, `android_version`, and `sdk_int`. `model` is the existing scanner model field; the added Android metadata is optional. Scanner search includes these device details.
 - `PUT /api/scanners/:id` updates scanner details; `PATCH /api/scanners/:id/status` sets `available` or `broken`. Use the maintenance workflow to set a scanner to `maintenance` and return it to service.
 - `PATCH /api/scanners/:id` updates only supplied detail fields, such as `{"name":"Warehouse Scanner 1 North"}`. Empty strings clear optional string fields. Omitted and null fields are ignored. Requires `scanners.update`.
 - `POST /api/scanners/:id/checkout` checks out a scanner to the authenticated user; `POST /api/scanners/:id/return` returns it. Only the current borrower can return it.
-- `GET /api/scanners/:id/history` lists all checkout and return records in newest-first order.
+- `GET /api/scanners/history` lists checkout and return records across scanners in newest-first order; use `scanner_id` to scope the same response to one scanner.
 - `DELETE /api/scanners/:id` soft deletes a scanner and stores `deleted_at` and `deleted_by_id`. Soft deletion is blocked while a scanner is checked out or has active maintenance.
 - `GET /api/scanners?deleted=true` lists soft deleted scanners. `PATCH /api/scanners/:id/restore` restores one and clears its deletion metadata.
 - `DELETE /api/scanners/:id/hard` permanently removes a scanner. Requires `scanners.hard_delete` and is blocked when usage or maintenance history exists. The audit log records who performed this permanent deletion.

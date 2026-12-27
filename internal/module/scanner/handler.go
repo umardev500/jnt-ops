@@ -29,7 +29,6 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	scanners.Post("", guard("scanners", "create"), h.Create)
 	scanners.Get("/by-android-id/:androidId", guard("scanners", "read"), h.GetByAndroidID)
 	scanners.Get("/history", guard("scanners", "read"), h.History)
-	scanners.Get("/:id/history", guard("scanners", "read"), h.HistoryByScanner)
 	scanners.Get("/:id/maintenance", guard("scanners", "read"), h.ListScannerMaintenance)
 	scanners.Post("/:id/maintenance", guard("scanners", "maintenance"), h.ReportMaintenance)
 	scanners.Patch("/:id/maintenance/:maintenanceId", guard("scanners", "maintenance"), h.UpdateMaintenance)
@@ -268,14 +267,6 @@ func (h *Handler) Restore(c fiber.Ctx) error {
 
 func (h *Handler) History(c fiber.Ctx) error {
 	return h.listHistory(c, 0)
-}
-
-func (h *Handler) HistoryByScanner(c fiber.Ctx) error {
-	id, err := parseScannerID(c.Params("id"))
-	if err != nil {
-		return err
-	}
-	return h.listHistory(c, id)
 }
 
 func (h *Handler) listHistory(c fiber.Ctx, scannerID int) error {
