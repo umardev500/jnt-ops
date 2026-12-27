@@ -13,6 +13,7 @@ type Repository interface {
 	Get(context.Context, int) (User, error)
 	GetPasswordHash(context.Context, int) (string, error)
 	Create(context.Context, string, string, string, *int, string, string, string, string, []int) (User, error)
+	Import(context.Context, []UserImportRecord) (UserImportBatch, error)
 	Update(context.Context, int, string, string, string, *int, string, string, string, *string) (User, error)
 	Patch(context.Context, int, PatchInput) (User, error)
 	UpdateProfile(context.Context, int, ProfileInput) (User, error)

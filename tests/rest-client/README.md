@@ -71,6 +71,7 @@ User endpoints:
 - `GET /api/users`
 - `GET /api/users/:id`
 - `POST /api/users`
+- `POST /api/users/import` imports a CSV multipart file with `name`, `username`, `email`, `phone`, `role_names`, `age`, `bio`, and `job_title` columns. `username`, `email`, `phone`, and `role_names` are required; `role_names` accepts `|`-separated role names. Existing usernames or emails and duplicates within the CSV are skipped and returned in `skipped` with their row number and reason. New rows are created atomically; other validation or role errors fail the import without creating any new rows. The endpoint supports up to 500 users and 5 MB and returns each generated temporary password once. The `users.http` example reads `users-import.csv`; rename or remove imported accounts before replaying it.
 - `PUT /api/users/:id`
 - `DELETE /api/users/:id`
 - User creation requires `username`, `email`, `phone`, and at least one `role_ids` value. The API generates a random temporary password and returns it once with the created user. A missing display name is filled from the username; age and other profile fields are optional.

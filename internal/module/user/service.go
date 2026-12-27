@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/mail"
+	"strconv"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
@@ -18,6 +19,8 @@ import (
 
 var ErrInvalidInput = errors.New("invalid user input")
 var ErrInvalidCurrentPassword = errors.New("current password is incorrect")
+
+const maxUserImportRows = 500
 
 var userInputValidator = validator.New()
 
@@ -65,9 +68,6 @@ func (s *Service) Create(ctx context.Context, input UserInput) (CreatedUser, err
 	if err := validateCreateUserInput(&input); err != nil {
 		return CreatedUser{}, err
 	}
-	if input.Password != "" {
-		return CreatedUser{}, fmt.Errorf("%w: password is generated for new accounts", ErrInvalidInput)
-	}
 	if input.Name == "" {
 		input.Name = input.Username
 	}
@@ -84,6 +84,98 @@ func (s *Service) Create(ctx context.Context, input UserInput) (CreatedUser, err
 		return CreatedUser{}, fmt.Errorf("create user: %w", err)
 	}
 	return CreatedUser{User: created, TemporaryPassword: temporaryPassword}, nil
+}
+
+func (s *Service) Import(ctx context.Context, rows []UserCSVRow) (UserImportResult, error) {
+	if len(rows) == 0 {
+		return UserImportResult{}, fmt.Errorf("%w: CSV must contain at least one user row", ErrInvalidInput)
+	}
+	if len(rows) > maxUserImportRows {
+		return UserImportResult{}, fmt.Errorf("%w: CSV cannot contain more than %d users", ErrInvalidInput, maxUserImportRows)
+	}
+
+	records := make([]UserImportRecord, 0, len(rows))
+	temporaryPasswords := make(map[string]string, len(rows))
+	for _, row := range rows {
+		age, err := parseImportAge(row.Age)
+		if err != nil {
+			return UserImportResult{}, fmt.Errorf("%w: row %d: age must be a positive integer or blank", ErrInvalidInput, row.RowNumber)
+		}
+		input := UserInput{
+			Name: row.Name, Username: row.Username, Email: row.Email, Phone: row.Phone,
+			Age: age, Bio: row.Bio, JobTitle: row.JobTitle,
+		}
+		if err := validateUserFields(&input); err != nil {
+			return UserImportResult{}, fmt.Errorf("%w: row %d: %v", ErrInvalidInput, row.RowNumber, err)
+		}
+		roleNames, err := parseImportRoleNames(row.RoleNames)
+		if err != nil {
+			return UserImportResult{}, fmt.Errorf("%w: row %d: %v", ErrInvalidInput, row.RowNumber, err)
+		}
+		if input.Name == "" {
+			input.Name = input.Username
+		}
+		password, err := newTemporaryPassword()
+		if err != nil {
+			return UserImportResult{}, fmt.Errorf("generate temporary password for CSV row %d: %w", row.RowNumber, err)
+		}
+		passwordHash, err := hashPassword(password)
+		if err != nil {
+			return UserImportResult{}, fmt.Errorf("hash temporary password for CSV row %d: %w", row.RowNumber, err)
+		}
+		records = append(records, UserImportRecord{
+			RowNumber: row.RowNumber,
+			Name:      input.Name, Username: input.Username, Email: input.Email, Phone: input.Phone,
+			RoleNames: roleNames, Age: input.Age, Bio: input.Bio, JobTitle: input.JobTitle,
+			PasswordHash: passwordHash,
+		})
+		temporaryPasswords[input.Username] = password
+	}
+
+	batch, err := s.repo.Import(ctx, records)
+	if err != nil {
+		return UserImportResult{}, fmt.Errorf("import users from CSV: %w", err)
+	}
+	created := make([]CreatedUser, 0, len(batch.Users))
+	for _, item := range batch.Users {
+		created = append(created, CreatedUser{User: item, TemporaryPassword: temporaryPasswords[item.Username]})
+	}
+	return UserImportResult{
+		Items: created, Skipped: batch.Skipped,
+		Summary: UserImportSummary{
+			TotalRows: len(rows), CreatedCount: len(created), SkippedCount: len(batch.Skipped),
+		},
+	}, nil
+}
+
+func parseImportAge(value string) (*int, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	age, err := strconv.Atoi(value)
+	if err != nil || age <= 0 {
+		return nil, fmt.Errorf("invalid age")
+	}
+	return &age, nil
+}
+
+func parseImportRoleNames(value string) ([]string, error) {
+	parts := strings.Split(value, "|")
+	seen := make(map[string]struct{}, len(parts))
+	roleNames := make([]string, 0, len(parts))
+	for _, part := range parts {
+		name := strings.ToLower(strings.TrimSpace(part))
+		if name == "" {
+			return nil, fmt.Errorf("role_names must contain one or more role names separated by |")
+		}
+		if _, exists := seen[name]; exists {
+			return nil, fmt.Errorf("role_names cannot contain duplicate roles")
+		}
+		seen[name] = struct{}{}
+		roleNames = append(roleNames, name)
+	}
+	return roleNames, nil
 }
 
 func newTemporaryPassword() (string, error) {
@@ -119,20 +211,36 @@ func (s *Service) ChangePassword(ctx context.Context, id int, input ChangePasswo
 }
 
 func validateCreateUserInput(input *UserInput) error {
+	if err := validateUserFields(input); err != nil {
+		return err
+	}
+	if input.Password != "" {
+		return fmt.Errorf("%w: password is generated for new accounts", ErrInvalidInput)
+	}
+	if len(input.RoleIDs) == 0 {
+		return fmt.Errorf("%w: role_ids must contain at least one role", ErrInvalidInput)
+	}
+	seenRoleIDs := make(map[int]struct{}, len(input.RoleIDs))
+	for _, roleID := range input.RoleIDs {
+		if roleID <= 0 {
+			return fmt.Errorf("%w: role_ids must contain positive integers", ErrInvalidInput)
+		}
+		if _, exists := seenRoleIDs[roleID]; exists {
+			return fmt.Errorf("%w: role_ids cannot contain duplicates", ErrInvalidInput)
+		}
+		seenRoleIDs[roleID] = struct{}{}
+	}
+	return nil
+}
+
+func validateUserFields(input *UserInput) error {
 	input.Name = strings.TrimSpace(input.Name)
 	input.Username = strings.ToLower(strings.TrimSpace(input.Username))
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	input.Bio = strings.TrimSpace(input.Bio)
 	input.Phone = strings.TrimSpace(input.Phone)
 	input.JobTitle = strings.TrimSpace(input.JobTitle)
-	seenRoleIDs := make(map[int]struct{}, len(input.RoleIDs))
-	for _, roleID := range input.RoleIDs {
-		if _, exists := seenRoleIDs[roleID]; exists {
-			return fmt.Errorf("%w: role_ids cannot contain duplicates", ErrInvalidInput)
-		}
-		seenRoleIDs[roleID] = struct{}{}
-	}
-	err := userInputValidator.Struct(input)
+	err := userInputValidator.StructExcept(input, "RoleIDs")
 	if err == nil {
 		return nil
 	}

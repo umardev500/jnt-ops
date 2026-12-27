@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -128,6 +129,125 @@ func (r *repositoryImpl) Create(ctx context.Context, name, username, email strin
 		return User{}, fmt.Errorf("commit user creation: %w", err)
 	}
 	return r.Get(ctx, entity.ID)
+}
+
+func (r *repositoryImpl) Import(ctx context.Context, records []UserImportRecord) (UserImportBatch, error) {
+	tx, err := r.client.Tx(ctx)
+	if err != nil {
+		return UserImportBatch{}, fmt.Errorf("begin CSV user import transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	usernames := make([]string, 0, len(records))
+	emails := make([]string, 0, len(records))
+	for _, record := range records {
+		usernames = append(usernames, record.Username)
+		emails = append(emails, record.Email)
+	}
+	existingUsers, err := tx.Client().User.Query().Where(user.Or(
+		user.UsernameIn(usernames...),
+		user.EmailIn(emails...),
+	)).All(ctx)
+	if err != nil {
+		return UserImportBatch{}, fmt.Errorf("find existing CSV users: %w", err)
+	}
+	existingUsernames := make(map[string]struct{}, len(existingUsers))
+	existingEmails := make(map[string]struct{}, len(existingUsers))
+	for _, existing := range existingUsers {
+		existingUsernames[strings.ToLower(existing.Username)] = struct{}{}
+		existingEmails[strings.ToLower(existing.Email)] = struct{}{}
+	}
+
+	batch := UserImportBatch{Users: make([]User, 0, len(records)), Skipped: make([]SkippedUserImport, 0)}
+	seenUsernames := make(map[string]struct{}, len(records))
+	seenEmails := make(map[string]struct{}, len(records))
+	candidates := make([]UserImportRecord, 0, len(records))
+	for _, record := range records {
+		_, usernameExists := existingUsernames[record.Username]
+		_, emailExists := existingEmails[record.Email]
+		_, duplicateUsername := seenUsernames[record.Username]
+		_, duplicateEmail := seenEmails[record.Email]
+		reasons := make([]string, 0, 2)
+		if usernameExists {
+			reasons = append(reasons, "username_exists")
+		}
+		if emailExists {
+			reasons = append(reasons, "email_exists")
+		}
+		if duplicateUsername {
+			reasons = append(reasons, "username_duplicated_in_csv")
+		}
+		if duplicateEmail {
+			reasons = append(reasons, "email_duplicated_in_csv")
+		}
+		if len(reasons) > 0 {
+			batch.Skipped = append(batch.Skipped, SkippedUserImport{
+				RowNumber: record.RowNumber, Username: record.Username, Email: record.Email, Reasons: reasons,
+			})
+			continue
+		}
+		seenUsernames[record.Username] = struct{}{}
+		seenEmails[record.Email] = struct{}{}
+		candidates = append(candidates, record)
+	}
+
+	uniqueRoleNames := make(map[string]struct{})
+	for _, record := range candidates {
+		for _, name := range record.RoleNames {
+			uniqueRoleNames[name] = struct{}{}
+		}
+	}
+	roleNames := make([]string, 0, len(uniqueRoleNames))
+	for name := range uniqueRoleNames {
+		roleNames = append(roleNames, name)
+	}
+	roleIDsByName := make(map[string]int, len(roleNames))
+	if len(roleNames) > 0 {
+		roles, err := tx.Client().Role.Query().
+			Where(role.NameIn(roleNames...), role.DeletedAtIsNil()).
+			All(ctx)
+		if err != nil {
+			return UserImportBatch{}, fmt.Errorf("resolve CSV user roles: %w", err)
+		}
+		for _, item := range roles {
+			roleIDsByName[strings.ToLower(item.Name)] = item.ID
+		}
+	}
+	for _, record := range candidates {
+		assignedRoleIDs := make([]int, 0, len(record.RoleNames))
+		for _, name := range record.RoleNames {
+			roleID, exists := roleIDsByName[name]
+			if !exists {
+				return UserImportBatch{}, fmt.Errorf("%w: CSV row %d references unknown or deleted role %q", ErrInvalidInput, record.RowNumber, name)
+			}
+			assignedRoleIDs = append(assignedRoleIDs, roleID)
+		}
+		create := tx.Client().User.Create().
+			SetName(record.Name).
+			SetUsername(record.Username).
+			SetEmail(record.Email).
+			SetPhone(record.Phone).
+			SetBio(record.Bio).
+			SetJobTitle(record.JobTitle).
+			SetPasswordHash(record.PasswordHash).
+			AddRoleIDs(assignedRoleIDs...)
+		if record.Age != nil {
+			create.SetAge(*record.Age)
+		}
+		entity, err := create.Save(ctx)
+		if err != nil {
+			return UserImportBatch{}, fmt.Errorf("create user from CSV row %d: %w", record.RowNumber, err)
+		}
+		loaded, err := r.userEntity(ctx, tx.Client(), entity.ID)
+		if err != nil {
+			return UserImportBatch{}, fmt.Errorf("load created user from CSV row %d: %w", record.RowNumber, err)
+		}
+		batch.Users = append(batch.Users, userDTO(loaded))
+	}
+	if err := tx.Commit(); err != nil {
+		return UserImportBatch{}, fmt.Errorf("commit CSV user import: %w", err)
+	}
+	return batch, nil
 }
 
 func (r *repositoryImpl) Update(ctx context.Context, id int, name, username, email string, age *int, bio, phone, jobTitle string, passwordHash *string) (User, error) {

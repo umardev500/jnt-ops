@@ -122,6 +122,19 @@ Authorization: Bearer {{accessToken}}
 # ------------------------------------------------------------------------
 # USER ACCOUNT LIFECYCLE
 # ------------------------------------------------------------------------
+### Import users from the sample CSV file
+# @name importUsersCSV
+POST {{baseUrl}}/api/users/import
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=UserImportBoundary
+
+--UserImportBoundary
+Content-Disposition: form-data; name="file"; filename="users-import.csv"
+Content-Type: text/csv
+
+< ./users-import.csv
+--UserImportBoundary--
+
 ### Create a user
 # @name createUser
 POST {{baseUrl}}/api/users

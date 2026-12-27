@@ -1,0 +1,5 @@
+name,username,email,phone,role_names,age,bio,job_title
+Maya Chen,csv-import-maya,maya.csv-import@example.test,+1-555-0301,scanner-viewer,29,Reviews scanner availability,Operations Viewer
+Ravi Patel,csv-import-ravi,ravi.csv-import@example.test,+1-555-0302,scanner-operator|user-manager,34,Coordinates scanner operations,Warehouse Supervisor
+Noah Kim,csv-import-noah,noah.csv-import@example.test,+1-555-0303,user-manager,,,User Administrator
+Maya Chen Duplicate,csv-import-maya,maya.duplicate@example.test,+1-555-0304,scanner-viewer,29,This duplicate username should be skipped,Operations Viewer
