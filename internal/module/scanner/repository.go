@@ -22,5 +22,6 @@ type Repository interface {
 	Return(context.Context, int, int) (UsageTransaction, error)
 	ListMaintenance(context.Context, pagination.Params, int, MaintenanceFilters) ([]MaintenanceRecord, error)
 	ReportMaintenance(context.Context, int, int, string) (MaintenanceRecord, error)
-	UpdateMaintenance(context.Context, int, int, MaintenanceUpdateInput) (MaintenanceRecord, error)
+	UpdateMaintenance(context.Context, int, int, int, MaintenanceUpdateInput) (MaintenanceRecord, error)
+	ListMaintenanceSteps(context.Context, int, int, pagination.Params) ([]MaintenanceStep, error)
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/ent/scanner"
 	"github.com/umardev500/jnt-ops/internal/ent/scannermaintenance"
+	"github.com/umardev500/jnt-ops/internal/ent/scannermaintenancestep"
 	"github.com/umardev500/jnt-ops/internal/ent/scannertransaction"
 	userent "github.com/umardev500/jnt-ops/internal/ent/user"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
@@ -37,6 +38,12 @@ func (r *entRepository) List(ctx context.Context, page pagination.Params, filter
 	query := r.client.Scanner.Query().
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
 			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
+		}).
+		WithMaintenanceRecords(func(query *ent.ScannerMaintenanceQuery) {
+			query.WithReporter()
+			query.WithSteps(func(stepQuery *ent.ScannerMaintenanceStepQuery) {
+				stepQuery.WithActor().Order(scannermaintenancestep.ByID(sql.OrderAsc()))
+			})
 		})
 	if page.Search != "" {
 		query.Where(scanner.Or(
@@ -95,6 +102,12 @@ func (r *entRepository) scannerEntity(ctx context.Context, id int) (*ent.Scanner
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
 			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
 		}).
+		WithMaintenanceRecords(func(query *ent.ScannerMaintenanceQuery) {
+			query.WithReporter()
+			query.WithSteps(func(stepQuery *ent.ScannerMaintenanceStepQuery) {
+				stepQuery.WithActor().Order(scannermaintenancestep.ByID(sql.OrderAsc()))
+			})
+		}).
 		Only(ctx)
 }
 
@@ -103,6 +116,12 @@ func (r *entRepository) GetByAndroidID(ctx context.Context, androidID string) (S
 		Where(scanner.AndroidIDEQ(androidID), scanner.DeletedAtIsNil()).
 		WithTransactions(func(query *ent.ScannerTransactionQuery) {
 			query.WithUser().Order(scannertransaction.ByID(sql.OrderDesc())).Limit(2)
+		}).
+		WithMaintenanceRecords(func(query *ent.ScannerMaintenanceQuery) {
+			query.WithReporter()
+			query.WithSteps(func(stepQuery *ent.ScannerMaintenanceStepQuery) {
+				stepQuery.WithActor().Order(scannermaintenancestep.ByID(sql.OrderAsc()))
+			})
 		}).
 		Only(ctx)
 	if err != nil {
@@ -389,7 +408,12 @@ func (r *entRepository) History(ctx context.Context, id int, page pagination.Par
 }
 
 func (r *entRepository) ListMaintenance(ctx context.Context, page pagination.Params, scannerID int, filters MaintenanceFilters) ([]MaintenanceRecord, error) {
-	query := r.client.ScannerMaintenance.Query().WithScanner()
+	query := r.client.ScannerMaintenance.Query().
+		WithScanner().
+		WithReporter().
+		WithSteps(func(stepQuery *ent.ScannerMaintenanceStepQuery) {
+			stepQuery.WithActor().Order(scannermaintenancestep.ByID(sql.OrderAsc()))
+		})
 	if scannerID > 0 {
 		if _, err := r.client.Scanner.Query().Where(scanner.ID(scannerID)).Only(ctx); err != nil {
 			return nil, fmt.Errorf("find scanner %d for maintenance history: %w", scannerID, err)
@@ -406,6 +430,13 @@ func (r *entRepository) ListMaintenance(ctx context.Context, page pagination.Par
 	}
 	if filters.Status != "" {
 		query.Where(scannermaintenance.StatusEQ(scannermaintenance.Status(filters.Status)))
+	}
+	if filters.Active != nil {
+		if *filters.Active {
+			query.Where(scannermaintenance.StatusNEQ(scannermaintenance.StatusCompleted))
+		} else {
+			query.Where(scannermaintenance.StatusEQ(scannermaintenance.StatusCompleted))
+		}
 	}
 	if page.BeforeID > 0 {
 		query.Where(scannermaintenance.IDLT(page.BeforeID))
@@ -467,17 +498,27 @@ func (r *entRepository) ReportMaintenance(ctx context.Context, scannerID, report
 	if err != nil {
 		return MaintenanceRecord{}, fmt.Errorf("create scanner maintenance request: %w", err)
 	}
+	if _, err := tx.Client().ScannerMaintenanceStep.Create().
+		SetMaintenanceID(created.ID).
+		SetActorID(reporterID).
+		SetStatus(scannermaintenancestep.StatusReported).
+		Save(ctx); err != nil {
+		return MaintenanceRecord{}, fmt.Errorf("record reported step: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return MaintenanceRecord{}, fmt.Errorf("commit scanner maintenance request: %w", err)
 	}
-	entity, err := r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(created.ID)).WithScanner().Only(ctx)
+	entity, err := r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(created.ID)).
+		WithScanner().WithReporter().WithSteps(func(query *ent.ScannerMaintenanceStepQuery) {
+		query.WithActor().Order(scannermaintenancestep.ByID(sql.OrderAsc()))
+	}).Only(ctx)
 	if err != nil {
 		return MaintenanceRecord{}, err
 	}
 	return maintenanceDTO(entity), nil
 }
 
-func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, recordID int, input MaintenanceUpdateInput) (MaintenanceRecord, error) {
+func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, recordID, actorID int, input MaintenanceUpdateInput) (MaintenanceRecord, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
 		return MaintenanceRecord{}, fmt.Errorf("begin scanner maintenance update: %w", err)
@@ -510,13 +551,16 @@ func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, record
 		update.SetCostCents(*input.CostCents)
 	}
 
+	statusChanged := false
 	if input.Status != nil {
 		target := scannermaintenance.Status(*input.Status)
 		switch {
 		case target == record.Status:
 		case record.Status == scannermaintenance.StatusReported && target == scannermaintenance.StatusInProgress:
+			statusChanged = true
 			update.SetStartedAt(time.Now().UTC())
 		case record.Status == scannermaintenance.StatusInProgress && target == scannermaintenance.StatusCompleted:
+			statusChanged = true
 			repairNotes := record.RepairNotes
 			if input.RepairNotes != nil {
 				repairNotes = *input.RepairNotes
@@ -537,7 +581,7 @@ func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, record
 		return MaintenanceRecord{}, fmt.Errorf("update scanner maintenance record %d: %w", recordID, err)
 	}
 
-	if input.Status != nil && *input.Status == string(scannermaintenance.StatusCompleted) {
+	if input.Status != nil && *input.Status == MaintenanceCompleted {
 		if _, err := tx.Client().Scanner.UpdateOneID(scannerID).
 			Where(scanner.StatusEQ(scanner.StatusMaintenance)).
 			SetStatus(scanner.StatusAvailable).
@@ -545,14 +589,73 @@ func (r *entRepository) UpdateMaintenance(ctx context.Context, scannerID, record
 			return MaintenanceRecord{}, ErrMaintenanceTransition
 		}
 	}
+	if statusChanged {
+		step := tx.Client().ScannerMaintenanceStep.Create().
+			SetMaintenanceID(recordID).
+			SetActorID(actorID).
+			SetStatus(scannermaintenancestep.Status(*input.Status)).
+			SetDiagnosis(record.Diagnosis).
+			SetRepairNotes(record.RepairNotes).
+			SetServiceProvider(record.ServiceProvider).
+			SetNillableCostCents(record.CostCents)
+		if input.Diagnosis != nil {
+			step.SetDiagnosis(*input.Diagnosis)
+		}
+		if input.RepairNotes != nil {
+			step.SetRepairNotes(*input.RepairNotes)
+		}
+		if input.ServiceProvider != nil {
+			step.SetServiceProvider(*input.ServiceProvider)
+		}
+		if input.CostCents != nil {
+			step.SetCostCents(*input.CostCents)
+		}
+		if _, err := step.Save(ctx); err != nil {
+			return MaintenanceRecord{}, fmt.Errorf("record maintenance step: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return MaintenanceRecord{}, fmt.Errorf("commit scanner maintenance update: %w", err)
 	}
-	entity, err := r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(recordID)).WithScanner().Only(ctx)
+	entity, err := r.client.ScannerMaintenance.Query().Where(scannermaintenance.ID(recordID)).
+		WithScanner().WithReporter().WithSteps(func(query *ent.ScannerMaintenanceStepQuery) {
+		query.WithActor().Order(scannermaintenancestep.ByID(sql.OrderAsc()))
+	}).Only(ctx)
 	if err != nil {
 		return MaintenanceRecord{}, err
 	}
 	return maintenanceDTO(entity), nil
+}
+
+func (r *entRepository) ListMaintenanceSteps(ctx context.Context, scannerID, maintenanceID int, page pagination.Params) ([]MaintenanceStep, error) {
+	if _, err := r.client.ScannerMaintenance.Query().Where(
+		scannermaintenance.ID(maintenanceID),
+		scannermaintenance.HasScannerWith(scanner.ID(scannerID)),
+	).Only(ctx); err != nil {
+		return nil, fmt.Errorf("find maintenance %d: %w", maintenanceID, err)
+	}
+	query := r.client.ScannerMaintenanceStep.Query().Where(
+		scannermaintenancestep.HasMaintenanceWith(scannermaintenance.ID(maintenanceID)),
+	).WithActor()
+	if page.BeforeID > 0 {
+		query.Where(scannermaintenancestep.IDLT(page.BeforeID))
+	}
+	if page.AfterID > 0 {
+		query.Where(scannermaintenancestep.IDGT(page.AfterID))
+	}
+	order := scannermaintenancestep.ByID(sql.OrderDesc())
+	if page.Backward {
+		order = scannermaintenancestep.ByID(sql.OrderAsc())
+	}
+	entities, err := query.Order(order).Limit(page.Limit + 1).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("query maintenance steps: %w", err)
+	}
+	steps := make([]MaintenanceStep, 0, len(entities))
+	for _, entity := range entities {
+		steps = append(steps, maintenanceStepDTO(entity, maintenanceID))
+	}
+	return steps, nil
 }
 
 func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
@@ -658,6 +761,7 @@ func scannerDTO(entity *ent.Scanner) Scanner {
 		Status:         string(entity.Status),
 		DeletedAt:      entity.DeletedAt,
 		DeletedByID:    entity.DeletedByID,
+		Maintenance:    make([][]MaintenanceStep, 0, len(entity.Edges.MaintenanceRecords)),
 	}
 	if entity.SerialNumber != nil {
 		result.SerialNumber = *entity.SerialNumber
@@ -675,6 +779,10 @@ func scannerDTO(entity *ent.Scanner) Scanner {
 		} else if result.LastUsedBy == nil {
 			result.LastUsedBy = &summary
 		}
+	}
+	for _, maintenance := range entity.Edges.MaintenanceRecords {
+		record := maintenanceDTO(maintenance)
+		result.Maintenance = append(result.Maintenance, record.Maintenance)
 	}
 	return result
 }
@@ -700,7 +808,7 @@ func maintenanceDTO(entity *ent.ScannerMaintenance) MaintenanceRecord {
 		ID:              entity.ID,
 		ReportedByID:    entity.ReportedByID,
 		Issue:           entity.Issue,
-		Status:          string(entity.Status),
+		Status:          MaintenanceStatus(entity.Status),
 		Diagnosis:       entity.Diagnosis,
 		RepairNotes:     entity.RepairNotes,
 		ServiceProvider: entity.ServiceProvider,
@@ -708,11 +816,30 @@ func maintenanceDTO(entity *ent.ScannerMaintenance) MaintenanceRecord {
 		ReportedAt:      entity.ReportedAt,
 		StartedAt:       entity.StartedAt,
 		CompletedAt:     entity.CompletedAt,
+		Maintenance:     make([]MaintenanceStep, 0, len(entity.Edges.Steps)),
+	}
+	for _, step := range entity.Edges.Steps {
+		result.Maintenance = append(result.Maintenance, maintenanceStepDTO(step, entity.ID))
+	}
+	if reporter, err := entity.Edges.ReporterOrErr(); err == nil {
+		result.ReportedBy = userSummaryDTO(reporter)
 	}
 	if device, err := entity.Edges.ScannerOrErr(); err == nil {
 		result.ScannerID = device.ID
 		result.AssetTag = device.AssetTag
 		result.ScannerName = device.Name
+	}
+	return result
+}
+
+func maintenanceStepDTO(entity *ent.ScannerMaintenanceStep, maintenanceID int) MaintenanceStep {
+	result := MaintenanceStep{
+		ID: entity.ID, MaintenanceID: maintenanceID, Status: MaintenanceStatus(entity.Status),
+		ActorID: entity.ActorID, CreatedAt: entity.CreatedAt, Diagnosis: entity.Diagnosis,
+		RepairNotes: entity.RepairNotes, ServiceProvider: entity.ServiceProvider, CostCents: entity.CostCents,
+	}
+	if actor, err := entity.Edges.ActorOrErr(); err == nil {
+		result.Actor = userSummaryDTO(actor)
 	}
 	return result
 }

@@ -31,6 +31,7 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	scanners.Get("/history", guard("scanners", "read"), h.History)
 	scanners.Get("/:id/maintenance", guard("scanners", "read"), h.ListScannerMaintenance)
 	scanners.Post("/:id/maintenance", guard("scanners", "maintenance"), h.ReportMaintenance)
+	scanners.Get("/:id/maintenance/:maintenanceId/steps", guard("scanners", "read"), h.ListMaintenanceSteps)
 	scanners.Patch("/:id/maintenance/:maintenanceId", guard("scanners", "maintenance"), h.UpdateMaintenance)
 	scanners.Post("/:id/checkout", guard("scanners", "checkout"), h.Checkout)
 	scanners.Post("/:id/return", guard("scanners", "return"), h.Return)
@@ -75,7 +76,15 @@ func (h *Handler) listMaintenance(c fiber.Ctx, scannerID int) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	items, err := h.service.ListMaintenance(c.Context(), page, scannerID, MaintenanceFilters{Status: c.Query("status")})
+	filters := MaintenanceFilters{Status: MaintenanceStatus(c.Query("status"))}
+	if value := c.Query("active"); value != "" {
+		active, parseErr := strconv.ParseBool(value)
+		if parseErr != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "active must be true or false")
+		}
+		filters.Active = &active
+	}
+	items, err := h.service.ListMaintenance(c.Context(), page, scannerID, filters)
 	if err != nil {
 		return scannerError(err, "failed to list scanner maintenance")
 	}
@@ -115,11 +124,35 @@ func (h *Handler) UpdateMaintenance(c fiber.Ctx) error {
 	if err := decodeScannerBody(c, &input); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
 	}
-	item, err := h.service.UpdateMaintenance(c.Context(), scannerID, recordID, input)
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
+	}
+	item, err := h.service.UpdateMaintenance(c.Context(), scannerID, recordID, claims.UserID, input)
 	if err != nil {
 		return scannerError(err, "failed to update scanner maintenance")
 	}
 	return c.JSON(item)
+}
+
+func (h *Handler) ListMaintenanceSteps(c fiber.Ctx) error {
+	scannerID, err := parseScannerID(c.Params("id"))
+	if err != nil {
+		return err
+	}
+	id, err := parseScannerID(c.Params("maintenanceId"))
+	if err != nil {
+		return err
+	}
+	page, err := pagination.Parse(c.Query("limit"), c.Query("cursor"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	items, err := h.service.ListMaintenanceSteps(c.Context(), scannerID, id, page)
+	if err != nil {
+		return scannerError(err, "failed to list maintenance steps")
+	}
+	return c.JSON(items)
 }
 
 func (h *Handler) List(c fiber.Ctx) error {

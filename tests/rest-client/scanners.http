@@ -1,5 +1,5 @@
 @baseUrl = http://localhost:3001
-@pageSize = 1
+@pageSize = 20
 
 # ------------------------------------------------------------------------
 # AUTHENTICATION
@@ -54,43 +54,6 @@ GET {{baseUrl}}/api/scanners?limit={{pageSize}}&cursor={{allScannersSecondPage.r
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
-# ------------------------------------------------------------------------
-# MAINTENANCE QUEUE
-# ------------------------------------------------------------------------
-### List the maintenance queue without filters
-# @name maintenanceFirstPage
-GET {{baseUrl}}/api/maintenance?limit={{pageSize}}
-Accept: application/json
-Authorization: Bearer {{accessToken}}
-
-### Get the next maintenance queue page
-# @name maintenanceSecondPage
-GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&cursor={{maintenanceFirstPage.response.body.$.meta.next_cursor}}
-Accept: application/json
-Authorization: Bearer {{accessToken}}
-
-### Return to the previous maintenance queue page
-GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&cursor={{maintenanceSecondPage.response.body.$.meta.prev_cursor}}
-Accept: application/json
-Authorization: Bearer {{accessToken}}
-
-### Start a filtered maintenance queue
-# @name filteredMaintenanceFirstPage
-GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&q=screen&status=reported
-Accept: application/json
-Authorization: Bearer {{accessToken}}
-
-### Get the next filtered maintenance page
-# @name filteredMaintenanceSecondPage
-GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&q=screen&status=reported&cursor={{filteredMaintenanceFirstPage.response.body.$.meta.next_cursor}}
-Accept: application/json
-Authorization: Bearer {{accessToken}}
-
-### Return to the previous filtered maintenance page
-GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&q=screen&status=reported&cursor={{filteredMaintenanceSecondPage.response.body.$.meta.prev_cursor}}
-Accept: application/json
-Authorization: Bearer {{accessToken}}
-
 ### Register a scanner
 # @name createScanner
 POST {{baseUrl}}/api/scanners
@@ -98,11 +61,11 @@ Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
-  "asset_tag": "SCN-TEST-001",
+  "asset_tag": "SCN-TEST-0012",
   "name": "Warehouse Scanner 1",
   "model": "Zebra TC22",
-  "serial_number": "SN-SCN-TEST-001",
-  "android_id": "a1b2c3d4e5f67890",
+  "serial_number": "SN-SCN-TEST-0012",
+  "android_id": "a1b2c3d4e5f67891",
   "manufacturer": "Zebra Technologies",
   "brand": "Zebra",
   "device": "TC22",
@@ -140,54 +103,6 @@ Authorization: Bearer {{accessToken}}
 
 ### Return the scanner (only the current user can return it)
 POST {{baseUrl}}/api/scanners/{{scannerId}}/return
-Authorization: Bearer {{accessToken}}
-
-# ------------------------------------------------------------------------
-# MAINTENANCE WORKFLOW
-# ------------------------------------------------------------------------
-### Report an issue after the scanner has been returned
-# @name reportMaintenance
-POST {{baseUrl}}/api/scanners/{{scannerId}}/maintenance
-Content-Type: application/json
-Authorization: Bearer {{accessToken}}
-
-{
-	"issue": "Scanner screen intermittently freezes during operation"
-}
-
-### Capture the maintenance request ID
-@maintenanceId = {{reportMaintenance.response.body.$.id}}
-
-### View the active maintenance queue
-GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&status=reported
-Accept: application/json
-Authorization: Bearer {{accessToken}}
-
-### Start repair and record diagnosis
-PATCH {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}
-Content-Type: application/json
-Authorization: Bearer {{accessToken}}
-
-{
-	"status": "in_progress",
-	"diagnosis": "Loose display connector",
-	"service_provider": "Internal IT"
-}
-
-### Record repair and return the scanner to available status
-PATCH {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}
-Content-Type: application/json
-Authorization: Bearer {{accessToken}}
-
-{
-	"status": "completed",
-	"repair_notes": "Reseated connector and verified operation",
-	"cost_cents": 0
-}
-
-### View this scanner's maintenance history
-GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}
-Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Mark a scanner broken when it is not under active maintenance

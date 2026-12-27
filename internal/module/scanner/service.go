@@ -41,9 +41,9 @@ func (s *Service) ListMaintenance(ctx context.Context, page pagination.Params, s
 	if scannerID < 0 {
 		return pagination.CursorPage[MaintenanceRecord]{}, fmt.Errorf("%w: scanner id cannot be negative", ErrInvalidInput)
 	}
-	filters.Status = strings.TrimSpace(filters.Status)
+	filters.Status = MaintenanceStatus(strings.TrimSpace(string(filters.Status)))
 	switch filters.Status {
-	case "", "reported", "in_progress", "completed":
+	case "", MaintenanceReported, MaintenanceInProgress, MaintenanceCompleted:
 	default:
 		return pagination.CursorPage[MaintenanceRecord]{}, fmt.Errorf("%w: invalid maintenance status filter", ErrInvalidInput)
 	}
@@ -66,16 +66,16 @@ func (s *Service) ReportMaintenance(ctx context.Context, scannerID, reporterID i
 	return item, nil
 }
 
-func (s *Service) UpdateMaintenance(ctx context.Context, scannerID, recordID int, input MaintenanceUpdateInput) (MaintenanceRecord, error) {
-	if scannerID <= 0 || recordID <= 0 {
+func (s *Service) UpdateMaintenance(ctx context.Context, scannerID, recordID, actorID int, input MaintenanceUpdateInput) (MaintenanceRecord, error) {
+	if scannerID <= 0 || recordID <= 0 || actorID <= 0 {
 		return MaintenanceRecord{}, fmt.Errorf("%w: scanner and maintenance record ids must be positive", ErrInvalidInput)
 	}
 	if input.Status == nil && input.Diagnosis == nil && input.RepairNotes == nil && input.ServiceProvider == nil && input.CostCents == nil {
 		return MaintenanceRecord{}, fmt.Errorf("%w: provide at least one maintenance field to update", ErrInvalidInput)
 	}
 	if input.Status != nil {
-		status := strings.TrimSpace(*input.Status)
-		if status != "in_progress" && status != "completed" {
+		status := MaintenanceStatus(strings.TrimSpace(string(*input.Status)))
+		if status != MaintenanceInProgress && status != MaintenanceCompleted {
 			return MaintenanceRecord{}, fmt.Errorf("%w: status must be in_progress or completed", ErrInvalidInput)
 		}
 		input.Status = &status
@@ -104,11 +104,22 @@ func (s *Service) UpdateMaintenance(ctx context.Context, scannerID, recordID int
 	if input.CostCents != nil && *input.CostCents < 0 {
 		return MaintenanceRecord{}, fmt.Errorf("%w: cost_cents cannot be negative", ErrInvalidInput)
 	}
-	item, err := s.repository.UpdateMaintenance(ctx, scannerID, recordID, input)
+	item, err := s.repository.UpdateMaintenance(ctx, scannerID, recordID, actorID, input)
 	if err != nil {
 		return MaintenanceRecord{}, fmt.Errorf("update scanner maintenance record %d: %w", recordID, err)
 	}
 	return item, nil
+}
+
+func (s *Service) ListMaintenanceSteps(ctx context.Context, scannerID, maintenanceID int, page pagination.Params) (pagination.CursorPage[MaintenanceStep], error) {
+	if scannerID <= 0 || maintenanceID <= 0 {
+		return pagination.CursorPage[MaintenanceStep]{}, fmt.Errorf("%w: ids must be positive", ErrInvalidInput)
+	}
+	steps, err := s.repository.ListMaintenanceSteps(ctx, scannerID, maintenanceID, page)
+	if err != nil {
+		return pagination.CursorPage[MaintenanceStep]{}, fmt.Errorf("list maintenance steps: %w", err)
+	}
+	return pagination.BuildCursor(steps, page, func(step MaintenanceStep) int { return step.ID }), nil
 }
 
 func (s *Service) Get(ctx context.Context, id int) (Scanner, error) {

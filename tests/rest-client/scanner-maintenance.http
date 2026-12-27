@@ -1,0 +1,194 @@
+@baseUrl = http://localhost:3001
+@pageSize = 100
+
+# ------------------------------------------------------------------------
+# AUTHENTICATION
+# ------------------------------------------------------------------------
+### Log in as the seeded development user
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "developer",
+  "password": "dev-password-change-me"
+}
+
+@accessToken = {{login.response.body.$.access_token}}
+
+# ------------------------------------------------------------------------
+# MAINTENANCE QUEUE
+# ------------------------------------------------------------------------
+### List maintenance requests without filters
+# @name maintenanceFirstPage
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next maintenance queue page
+# @name maintenanceSecondPage
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&cursor={{maintenanceFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous maintenance queue page
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&cursor={{maintenanceSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Start a filtered maintenance queue
+# @name filteredMaintenanceFirstPage
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&status=reported
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next filtered maintenance page
+# @name filteredMaintenanceSecondPage
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&status=reported&cursor={{filteredMaintenanceFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous filtered maintenance page
+GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&status=reported&cursor={{filteredMaintenanceSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+# ------------------------------------------------------------------------
+# MAINTENANCE LIFECYCLE
+# ------------------------------------------------------------------------
+### Create a scanner for this maintenance workflow
+# @name createMaintenanceScanner
+POST {{baseUrl}}/api/scanners
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "asset_tag": "SCN-MAINT-REST-001",
+  "name": "Maintenance Workflow Scanner",
+  "model": "Zebra TC22"
+}
+
+@scannerId = {{createMaintenanceScanner.response.body.$.id}}
+
+### Report a scanner issue
+# @name reportMaintenance
+POST {{baseUrl}}/api/scanners/{{scannerId}}/maintenance
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "issue": "Scanner screen intermittently freezes during operation"
+}
+
+@maintenanceId = {{reportMaintenance.response.body.$.id}}
+
+# ------------------------------------------------------------------------
+# MAINTENANCE FOR ONE SCANNER
+# ------------------------------------------------------------------------
+### List this scanner's maintenance requests without a status filter
+# @name scannerMaintenanceFirstPage
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next page for this scanner
+# @name scannerMaintenanceSecondPage
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&cursor={{scannerMaintenanceFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous page for this scanner
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&cursor={{scannerMaintenanceSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### List this scanner's reported maintenance requests
+# @name scannerReportedMaintenanceFirstPage
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&status=reported
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next page of reported maintenance requests for this scanner
+# @name scannerReportedMaintenanceSecondPage
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&status=reported&cursor={{scannerReportedMaintenanceFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous page of reported maintenance requests
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&status=reported&cursor={{scannerReportedMaintenanceSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### List this scanner's active maintenance requests (reported and in progress)
+# @name scannerActiveMaintenanceFirstPage
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&active=true
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next page of active maintenance requests for this scanner
+# @name scannerActiveMaintenanceSecondPage
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&active=true&cursor={{scannerActiveMaintenanceFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous page of active maintenance requests
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&active=true&cursor={{scannerActiveMaintenanceSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### List this scanner's completed maintenance requests
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&active=false
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Record the in progress step
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "status": "in_progress",
+  "diagnosis": "Loose display connector",
+  "service_provider": "Internal IT"
+}
+
+### List this scanner's in progress maintenance requests
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}&status=in_progress
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Record the completed step
+PATCH {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "status": "completed",
+  "repair_notes": "Reseated connector and verified operation",
+  "cost_cents": 0
+}
+
+# ------------------------------------------------------------------------
+# MAINTENANCE STEPS
+# ------------------------------------------------------------------------
+### List the complete status history for this maintenance request
+# @name maintenanceStepsFirstPage
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}/steps?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next status steps page
+# @name maintenanceStepsSecondPage
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}/steps?limit={{pageSize}}&cursor={{maintenanceStepsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous status steps page
+GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}/steps?limit={{pageSize}}&cursor={{maintenanceStepsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get scanner detail with maintenance histories grouped by maintenance ID
+GET {{baseUrl}}/api/scanners/{{scannerId}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
