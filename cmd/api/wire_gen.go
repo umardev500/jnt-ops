@@ -60,7 +60,7 @@ func InitializeApp() (*app.App, error) {
 	rbacHandler := rbac.NewHandler(service)
 	rbacModule := rbac.NewModule(rbacHandler)
 	scannerRepository := scanner.NewRepository(client)
-	scannerService := scanner.NewService(scannerRepository)
+	scannerService := scanner.NewService(scannerRepository, settingsService, uploadService)
 	scannerHandler := scanner.NewHandler(scannerService)
 	scannerModule := scanner.NewModule(scannerHandler)
 	settingsHandler := settings.NewHandler(settingsService)

@@ -18,8 +18,8 @@ type Repository interface {
 	HardDelete(context.Context, int) error
 	Restore(context.Context, int) (Scanner, error)
 	History(context.Context, int, pagination.Params, HistoryFilters) ([]UsageTransaction, error)
-	Checkout(context.Context, int, int) (UsageTransaction, error)
-	Return(context.Context, int, int) (UsageTransaction, error)
+	Checkout(context.Context, int, int, *string) (UsageTransaction, error)
+	Return(context.Context, int, int, *string) (UsageTransaction, error)
 	ListMaintenance(context.Context, pagination.Params, int, MaintenanceFilters) ([]MaintenanceRecord, error)
 	ReportMaintenance(context.Context, int, int, string) (MaintenanceRecord, error)
 	UpdateMaintenance(context.Context, int, int, int, MaintenanceUpdateInput) (MaintenanceRecord, error)

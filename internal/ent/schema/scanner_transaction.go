@@ -17,6 +17,8 @@ func (ScannerTransaction) Fields() []ent.Field {
 	return []ent.Field{
 		field.Time("checked_out_at").Default(time.Now),
 		field.Time("returned_at").Optional().Nillable(),
+		field.String("checkout_photo_url").Optional().Nillable(),
+		field.String("return_photo_url").Optional().Nillable(),
 	}
 }
 

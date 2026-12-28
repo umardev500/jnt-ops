@@ -120,19 +120,31 @@ func settingFromRecord(definition SettingDefinition, record SettingRecord) Setti
 
 // SingleSessionPerUser implements the auth module's runtime session policy.
 func (s *Service) SingleSessionPerUser(ctx context.Context) (bool, error) {
-	value, found, err := s.cache.GetBool(ctx, SingleSessionPerUserKey)
+	return s.booleanSetting(ctx, SingleSessionPerUserKey, s.defaultSingleSessionPerUser)
+}
+
+func (s *Service) CheckoutPhotoRequired(ctx context.Context) (bool, error) {
+	return s.booleanSetting(ctx, CheckoutPhotoRequiredKey, false)
+}
+
+func (s *Service) ReturnPhotoRequired(ctx context.Context) (bool, error) {
+	return s.booleanSetting(ctx, ReturnPhotoRequiredKey, false)
+}
+
+func (s *Service) booleanSetting(ctx context.Context, key string, defaultValue bool) (bool, error) {
+	value, found, err := s.cache.GetBool(ctx, key)
 	if err == nil && found {
 		return value, nil
 	}
-	record, dbErr := s.repository.GetBool(ctx, SingleSessionPerUserKey)
+	record, dbErr := s.repository.GetBool(ctx, key)
 	if errors.Is(dbErr, ErrSettingNotFound) {
-		value = s.defaultSingleSessionPerUser
+		value = defaultValue
 	} else if dbErr != nil {
-		return false, fmt.Errorf("load login session policy: %w", dbErr)
+		return false, fmt.Errorf("load setting %q: %w", key, dbErr)
 	} else {
 		value = record.Value
 	}
-	_ = s.cache.SetBool(ctx, SingleSessionPerUserKey, value)
+	_ = s.cache.SetBool(ctx, key, value)
 	return value, nil
 }
 

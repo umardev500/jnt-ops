@@ -91,6 +91,24 @@ Authorization: Bearer {{accessToken}}
 # ------------------------------------------------------------------------
 # SCANNER USAGE
 # ------------------------------------------------------------------------
+### Allow checkout and return without a photo
+PUT {{baseUrl}}/api/settings/scanners/checkout_photo_required
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "value": false
+}
+
+### Keep return photo optional
+PUT {{baseUrl}}/api/settings/scanners/return_photo_required
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "value": false
+}
+
 ### Check out this scanner to the authenticated user
 # @name checkoutScanner
 POST {{baseUrl}}/api/scanners/{{scannerId}}/checkout
@@ -103,6 +121,55 @@ Authorization: Bearer {{accessToken}}
 
 ### Return the scanner (only the current user can return it)
 POST {{baseUrl}}/api/scanners/{{scannerId}}/return
+Authorization: Bearer {{accessToken}}
+
+### Require photos for the next checkout and return
+PUT {{baseUrl}}/api/settings/scanners/checkout_photo_required
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "value": true
+}
+
+### Require a return photo
+PUT {{baseUrl}}/api/settings/scanners/return_photo_required
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "value": true
+}
+
+### Check out the scanner with a photo
+# @name checkoutScannerWithPhoto
+POST {{baseUrl}}/api/scanners/{{scannerId}}/checkout
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=ScannerPhotoBoundary
+
+--ScannerPhotoBoundary
+Content-Disposition: form-data; name="photo"; filename="scanner-photo.png"
+Content-Type: image/png
+
+< ./scanner-photo.png
+--ScannerPhotoBoundary--
+
+### Return the scanner with a photo
+# @name returnScannerWithPhoto
+POST {{baseUrl}}/api/scanners/{{scannerId}}/return
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=ScannerPhotoBoundary
+
+--ScannerPhotoBoundary
+Content-Disposition: form-data; name="photo"; filename="scanner-photo.png"
+Content-Type: image/png
+
+< ./scanner-photo.png
+--ScannerPhotoBoundary--
+
+### View transaction history and the saved checkout/return photo URLs
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&scanner_id={{scannerId}}
+Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Mark a scanner broken when it is not under active maintenance

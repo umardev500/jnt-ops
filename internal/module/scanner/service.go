@@ -4,19 +4,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
+	"github.com/umardev500/jnt-ops/internal/platform/upload"
 )
 
 var ErrInvalidInput = errors.New("invalid scanner input")
+var ErrPhotoRequired = errors.New("a scanner photo is required")
 
-type Service struct {
-	repository Repository
+type PhotoPolicy interface {
+	CheckoutPhotoRequired(context.Context) (bool, error)
+	ReturnPhotoRequired(context.Context) (bool, error)
 }
 
-func NewService(repository Repository) *Service {
-	return &Service{repository: repository}
+type PhotoStorage interface {
+	Upload(context.Context, string, int, io.Reader, upload.Policy) (upload.File, error)
+	Delete(string) error
+}
+
+type Service struct {
+	repository  Repository
+	photoPolicy PhotoPolicy
+	photos      PhotoStorage
+}
+
+func NewService(repository Repository, photoPolicy PhotoPolicy, photos PhotoStorage) *Service {
+	return &Service{repository: repository, photoPolicy: photoPolicy, photos: photos}
 }
 
 func (s *Service) List(ctx context.Context, page pagination.Params, filters ListFilters) (pagination.CursorPage[Scanner], error) {
@@ -268,26 +283,67 @@ func (s *Service) History(ctx context.Context, id int, page pagination.Params, f
 	return pagination.BuildCursor(items, page, func(transaction UsageTransaction) int { return transaction.ID }), nil
 }
 
-func (s *Service) Checkout(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
+func (s *Service) Checkout(ctx context.Context, scannerID, userID int, photo io.Reader) (UsageTransaction, error) {
 	if scannerID <= 0 || userID <= 0 {
 		return UsageTransaction{}, fmt.Errorf("%w: scanner and user ids must be positive", ErrInvalidInput)
 	}
-	item, err := s.repository.Checkout(ctx, scannerID, userID)
+	required, err := s.photoPolicy.CheckoutPhotoRequired(ctx)
 	if err != nil {
+		return UsageTransaction{}, fmt.Errorf("load scanner checkout photo setting: %w", err)
+	}
+	if required && photo == nil {
+		return UsageTransaction{}, fmt.Errorf("%w for checkout", ErrPhotoRequired)
+	}
+	var photoURL *string
+	if photo != nil {
+		file, err := s.photos.Upload(ctx, "scanner-checkout", scannerID, photo, scannerPhotoPolicy)
+		if err != nil {
+			return UsageTransaction{}, fmt.Errorf("upload scanner checkout photo: %w", err)
+		}
+		photoURL = &file.URL
+	}
+	item, err := s.repository.Checkout(ctx, scannerID, userID, photoURL)
+	if err != nil {
+		if photoURL != nil {
+			_ = s.photos.Delete(*photoURL)
+		}
 		return UsageTransaction{}, fmt.Errorf("checkout scanner %d: %w", scannerID, err)
 	}
 	return item, nil
 }
 
-func (s *Service) Return(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
+func (s *Service) Return(ctx context.Context, scannerID, userID int, photo io.Reader) (UsageTransaction, error) {
 	if scannerID <= 0 || userID <= 0 {
 		return UsageTransaction{}, fmt.Errorf("%w: scanner and user ids must be positive", ErrInvalidInput)
 	}
-	item, err := s.repository.Return(ctx, scannerID, userID)
+	required, err := s.photoPolicy.ReturnPhotoRequired(ctx)
 	if err != nil {
+		return UsageTransaction{}, fmt.Errorf("load scanner return photo setting: %w", err)
+	}
+	if required && photo == nil {
+		return UsageTransaction{}, fmt.Errorf("%w for return", ErrPhotoRequired)
+	}
+	var photoURL *string
+	if photo != nil {
+		file, err := s.photos.Upload(ctx, "scanner-return", scannerID, photo, scannerPhotoPolicy)
+		if err != nil {
+			return UsageTransaction{}, fmt.Errorf("upload scanner return photo: %w", err)
+		}
+		photoURL = &file.URL
+	}
+	item, err := s.repository.Return(ctx, scannerID, userID, photoURL)
+	if err != nil {
+		if photoURL != nil {
+			_ = s.photos.Delete(*photoURL)
+		}
 		return UsageTransaction{}, fmt.Errorf("return scanner %d: %w", scannerID, err)
 	}
 	return item, nil
+}
+
+var scannerPhotoPolicy = upload.Policy{
+	MaxSize:           5 << 20,
+	AllowedMediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
 }
 
 func validateInput(input *ScannerInput) error {

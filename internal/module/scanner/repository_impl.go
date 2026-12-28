@@ -658,7 +658,7 @@ func (r *entRepository) ListMaintenanceSteps(ctx context.Context, scannerID, mai
 	return steps, nil
 }
 
-func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
+func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int, photoURL *string) (UsageTransaction, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
 		return UsageTransaction{}, fmt.Errorf("begin scanner checkout transaction: %w", err)
@@ -679,24 +679,27 @@ func (r *entRepository) Checkout(ctx context.Context, scannerID, userID int) (Us
 		Save(ctx); err != nil {
 		return UsageTransaction{}, ErrUnavailable
 	}
-	checkout, err := tx.Client().ScannerTransaction.Create().
+	create := tx.Client().ScannerTransaction.Create().
 		SetScannerID(scannerID).
-		SetUserID(userID).
-		Save(ctx)
+		SetUserID(userID)
+	if photoURL != nil {
+		create.SetCheckoutPhotoURL(*photoURL)
+	}
+	checkout, err := create.Save(ctx)
 	if err != nil {
 		return UsageTransaction{}, fmt.Errorf("record scanner checkout: %w", err)
+	}
+	entity, err := tx.Client().ScannerTransaction.Query().Where(scannertransaction.ID(checkout.ID)).WithUser().WithScanner().Only(ctx)
+	if err != nil {
+		return UsageTransaction{}, fmt.Errorf("load scanner checkout: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return UsageTransaction{}, fmt.Errorf("commit scanner checkout: %w", err)
 	}
-	entity, err := r.client.ScannerTransaction.Query().Where(scannertransaction.ID(checkout.ID)).WithUser().WithScanner().Only(ctx)
-	if err != nil {
-		return UsageTransaction{}, err
-	}
 	return transactionDTO(entity), nil
 }
 
-func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
+func (r *entRepository) Return(ctx context.Context, scannerID, userID int, photoURL *string) (UsageTransaction, error) {
 	tx, err := r.client.Tx(ctx)
 	if err != nil {
 		return UsageTransaction{}, fmt.Errorf("begin scanner return transaction: %w", err)
@@ -729,18 +732,22 @@ func (r *entRepository) Return(ctx context.Context, scannerID, userID int) (Usag
 		return UsageTransaction{}, fmt.Errorf("find scanner %d: %w", scannerID, err)
 	}
 	returnedAt := time.Now().UTC()
-	if _, err := active.Update().SetReturnedAt(returnedAt).Save(ctx); err != nil {
+	update := active.Update().SetReturnedAt(returnedAt)
+	if photoURL != nil {
+		update.SetReturnPhotoURL(*photoURL)
+	}
+	if _, err := update.Save(ctx); err != nil {
 		return UsageTransaction{}, fmt.Errorf("record scanner return: %w", err)
 	}
 	if _, err := tx.Client().Scanner.UpdateOneID(device.ID).Where(scanner.DeletedAtIsNil()).SetStatus(scanner.StatusAvailable).Save(ctx); err != nil {
 		return UsageTransaction{}, fmt.Errorf("mark scanner available: %w", err)
 	}
+	entity, err := tx.Client().ScannerTransaction.Query().Where(scannertransaction.ID(active.ID)).WithUser().WithScanner().Only(ctx)
+	if err != nil {
+		return UsageTransaction{}, fmt.Errorf("load returned scanner transaction: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return UsageTransaction{}, fmt.Errorf("commit scanner return: %w", err)
-	}
-	entity, err := r.client.ScannerTransaction.Query().Where(scannertransaction.ID(active.ID)).WithUser().WithScanner().Only(ctx)
-	if err != nil {
-		return UsageTransaction{}, err
 	}
 	return transactionDTO(entity), nil
 }
@@ -789,9 +796,11 @@ func scannerDTO(entity *ent.Scanner) Scanner {
 
 func transactionDTO(entity *ent.ScannerTransaction) UsageTransaction {
 	result := UsageTransaction{
-		ID:           entity.ID,
-		CheckedOutAt: entity.CheckedOutAt,
-		ReturnedAt:   entity.ReturnedAt,
+		ID:               entity.ID,
+		CheckedOutAt:     entity.CheckedOutAt,
+		ReturnedAt:       entity.ReturnedAt,
+		CheckoutPhotoURL: entity.CheckoutPhotoURL,
+		ReturnPhotoURL:   entity.ReturnPhotoURL,
 	}
 	if user, err := entity.Edges.UserOrErr(); err == nil {
 		result.User = userSummaryDTO(user)

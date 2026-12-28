@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"strconv"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/module"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
+	"github.com/umardev500/jnt-ops/internal/platform/upload"
 )
 
 type Handler struct {
@@ -358,18 +360,35 @@ func (h *Handler) checkoutOrReturn(c fiber.Ctx, checkout bool) error {
 	if !ok {
 		return fiber.NewError(fiber.StatusUnauthorized, "authentication is required")
 	}
+	photo, closePhoto, err := openScannerPhoto(c)
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "photo upload is invalid")
+	}
+	defer closePhoto()
 	if checkout {
-		transaction, err := h.service.Checkout(c.Context(), id, claims.UserID)
+		transaction, err := h.service.Checkout(c.Context(), id, claims.UserID, photo)
 		if err != nil {
 			return scannerError(err, "failed to check out scanner")
 		}
 		return c.Status(fiber.StatusCreated).JSON(transaction)
 	}
-	transaction, err := h.service.Return(c.Context(), id, claims.UserID)
+	transaction, err := h.service.Return(c.Context(), id, claims.UserID, photo)
 	if err != nil {
 		return scannerError(err, "failed to return scanner")
 	}
 	return c.JSON(transaction)
+}
+
+func openScannerPhoto(c fiber.Ctx) (io.Reader, func(), error) {
+	fileHeader, err := c.FormFile("photo")
+	if err != nil {
+		return nil, func() {}, nil
+	}
+	file, err := fileHeader.Open()
+	if err != nil {
+		return nil, func() {}, err
+	}
+	return file, func() { _ = file.Close() }, nil
 }
 
 func parseScannerID(value string) (int, error) {
@@ -390,6 +409,10 @@ func scannerError(err error, message string) error {
 	switch {
 	case errors.Is(err, ErrInvalidInput):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrPhotoRequired):
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, upload.ErrInvalidFile):
+		return fiber.NewError(fiber.StatusBadRequest, "photo must be a JPEG, PNG, or WebP image up to 5 MB")
 	case errors.Is(err, ErrCheckoutOwnerMismatch):
 		return fiber.NewError(fiber.StatusForbidden, "scanner is checked out by another user")
 	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrNotCheckedOut), errors.Is(err, ErrHasHistory), errors.Is(err, ErrActiveMaintenance), errors.Is(err, ErrMaintenanceTransition):

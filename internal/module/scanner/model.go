@@ -113,12 +113,14 @@ type Scanner struct {
 }
 
 type UsageTransaction struct {
-	ID           int         `json:"id"`
-	ScannerID    int         `json:"scanner_id"`
-	AssetTag     string      `json:"asset_tag"`
-	User         UserSummary `json:"user"`
-	CheckedOutAt time.Time   `json:"checked_out_at"`
-	ReturnedAt   *time.Time  `json:"returned_at,omitempty"`
+	ID               int         `json:"id"`
+	ScannerID        int         `json:"scanner_id"`
+	AssetTag         string      `json:"asset_tag"`
+	User             UserSummary `json:"user"`
+	CheckedOutAt     time.Time   `json:"checked_out_at"`
+	ReturnedAt       *time.Time  `json:"returned_at,omitempty"`
+	CheckoutPhotoURL *string     `json:"checkout_photo_url,omitempty"`
+	ReturnPhotoURL   *string     `json:"return_photo_url,omitempty"`
 }
 
 type MaintenanceRecord struct {
