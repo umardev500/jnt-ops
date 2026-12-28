@@ -74,20 +74,63 @@ GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&cursor={{allSessionsSecondP
 Accept: application/json
 Authorization: Bearer {{superAdminAccessToken}}
 
-### Filter all session history by the target user
-# @name filteredSessionsFirstPage
-GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&user_id={{targetUserId}}
+# ------------------------------------------------------------------------
+# ACTIVE SESSIONS
+# ------------------------------------------------------------------------
+### List active sessions
+# @name activeSessionsFirstPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=true
 Accept: application/json
 Authorization: Bearer {{superAdminAccessToken}}
 
-### Get the next page of the target user's filtered session history
-# @name filteredSessionsSecondPage
-GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&user_id={{targetUserId}}&cursor={{filteredSessionsFirstPage.response.body.$.meta.next_cursor}}
+### Get the next page of active sessions
+# @name activeSessionsSecondPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=true&cursor={{activeSessionsFirstPage.response.body.$.meta.next_cursor}}
 Accept: application/json
 Authorization: Bearer {{superAdminAccessToken}}
 
-### Return to the previous page of the target user's filtered session history
-GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&user_id={{targetUserId}}&cursor={{filteredSessionsSecondPage.response.body.$.meta.prev_cursor}}
+### Return to the previous page of active sessions
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=true&cursor={{activeSessionsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+# ------------------------------------------------------------------------
+# INACTIVE SESSIONS
+# ------------------------------------------------------------------------
+### List inactive or expired sessions
+# @name inactiveSessionsFirstPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=false
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Get the next page of inactive or expired sessions
+# @name inactiveSessionsSecondPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=false&cursor={{inactiveSessionsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Return to the previous page of inactive or expired sessions
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=false&cursor={{inactiveSessionsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+# ------------------------------------------------------------------------
+# SEARCH USERS' SESSION HISTORY
+# ------------------------------------------------------------------------
+### Search session history by user name, username, email, phone, or job title
+# @name searchedSessionsFirstPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&q=scanner.viewer
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Get the next page of matching user sessions
+# @name searchedSessionsSecondPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&q=scanner.viewer&cursor={{searchedSessionsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Return to the previous page of matching user sessions
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&q=scanner.viewer&cursor={{searchedSessionsSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{superAdminAccessToken}}
 

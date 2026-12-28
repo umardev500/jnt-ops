@@ -100,10 +100,27 @@ func (r *entRepository) EndSession(ctx context.Context, userID int, sessionID st
 	return nil
 }
 
-func (r *entRepository) ListSessions(ctx context.Context, userID int, page pagination.Params) ([]LoginSession, error) {
+func (r *entRepository) ListSessions(ctx context.Context, userID int, page pagination.Params, filters SessionFilters) ([]LoginSession, error) {
 	query := r.client.AuthSession.Query()
 	if userID > 0 {
 		query.Where(authsession.HasUserWith(user.ID(userID)))
+	}
+	if filters.Query != "" {
+		query.Where(authsession.HasUserWith(user.Or(
+			user.NameContainsFold(filters.Query),
+			user.UsernameContainsFold(filters.Query),
+			user.EmailContainsFold(filters.Query),
+			user.PhoneContainsFold(filters.Query),
+			user.JobTitleContainsFold(filters.Query),
+		)))
+	}
+	if filters.Active != nil {
+		now := time.Now().UTC()
+		if *filters.Active {
+			query.Where(authsession.LoggedOutAtIsNil(), authsession.ExpiresAtGT(now))
+		} else {
+			query.Where(authsession.Or(authsession.LoggedOutAtNotNil(), authsession.ExpiresAtLTE(now)))
+		}
 	}
 	if page.BeforeID > 0 {
 		query.Where(authsession.IDLT(page.BeforeID))

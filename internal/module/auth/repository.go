@@ -14,5 +14,5 @@ type Repository interface {
 	IsSessionActive(context.Context, int, string) (bool, error)
 	UpdateSessionExpiry(context.Context, int, string, time.Time) error
 	EndSession(context.Context, int, string, int, string) error
-	ListSessions(context.Context, int, pagination.Params) ([]LoginSession, error)
+	ListSessions(context.Context, int, pagination.Params, SessionFilters) ([]LoginSession, error)
 }

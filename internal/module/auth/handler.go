@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/module"
@@ -131,7 +132,18 @@ func (h *Handler) listSessions(c fiber.Ctx, userID int) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
-	sessions, err := h.service.ListSessions(c.Context(), userID, page)
+	filters := SessionFilters{Query: strings.TrimSpace(c.Query("q"))}
+	if len(filters.Query) > 100 {
+		return fiber.NewError(fiber.StatusBadRequest, "q must be 100 characters or fewer")
+	}
+	if value := c.Query("active"); value != "" {
+		active, err := strconv.ParseBool(value)
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "active must be true or false")
+		}
+		filters.Active = &active
+	}
+	sessions, err := h.service.ListSessions(c.Context(), userID, page, filters)
 	if err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, "failed to list login sessions")
 	}

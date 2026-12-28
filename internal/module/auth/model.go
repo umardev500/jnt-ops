@@ -50,6 +50,11 @@ type LoginSession struct {
 	Active        bool                `json:"active"`
 }
 
+type SessionFilters struct {
+	Active *bool
+	Query  string
+}
+
 type SessionUserSummary struct {
 	ID       int    `json:"id"`
 	Name     string `json:"name"`

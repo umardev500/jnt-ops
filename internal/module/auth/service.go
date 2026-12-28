@@ -195,11 +195,11 @@ func (s *Service) Logout(ctx context.Context, claims Claims) error {
 	return nil
 }
 
-func (s *Service) ListSessions(ctx context.Context, userID int, page pagination.Params) (pagination.CursorPage[LoginSession], error) {
+func (s *Service) ListSessions(ctx context.Context, userID int, page pagination.Params, filters SessionFilters) (pagination.CursorPage[LoginSession], error) {
 	if userID < 0 {
 		return pagination.CursorPage[LoginSession]{}, fmt.Errorf("user id cannot be negative")
 	}
-	items, err := s.repository.ListSessions(ctx, userID, page)
+	items, err := s.repository.ListSessions(ctx, userID, page, filters)
 	if err != nil {
 		return pagination.CursorPage[LoginSession]{}, fmt.Errorf("list login sessions: %w", err)
 	}
