@@ -43,9 +43,9 @@ func (h *Handler) Refresh(c fiber.Ctx) error {
 
 func (h *Handler) RegisterProtectedRoutes(router fiber.Router, guard module.Guard) {
 	router.Get("/auth/me", h.Me)
+	router.Get("/auth/me/sessions", h.ListOwnSessions)
 	router.Post("/auth/logout", h.Logout)
-	router.Get("/auth/sessions", h.ListOwnSessions)
-	router.Get("/auth/admin/sessions", guard("users", "manage_sessions"), h.ListAllSessions)
+	router.Get("/auth/sessions", guard("users", "manage_sessions"), h.ListAllSessions)
 	router.Get("/auth/users/:userId/sessions", guard("users", "manage_sessions"), h.ListUserSessions)
 	router.Delete("/auth/users/:userId/sessions/:sessionId", guard("users", "manage_sessions"), h.ForceLogout)
 }
