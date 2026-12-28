@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -17,6 +18,14 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("load .env: %w", err)
 	}
 
+	singleSessionPerUser, err := getBoolEnv("AUTH_SINGLE_SESSION_PER_USER", false)
+	if err != nil {
+		return nil, err
+	}
+	redisDB, err := getIntEnv("REDIS_DB", 0)
+	if err != nil {
+		return nil, err
+	}
 	cfg := &Config{
 		App: AppConfig{
 			Name: getEnv("APP_NAME", "jnt-ops"),
@@ -31,11 +40,18 @@ func Load() (*Config, error) {
 			Name:     getEnv("DB_NAME", "jnt_ops"),
 			SSLMode:  getEnv("DB_SSL_MODE", "disable"),
 		},
+		Redis: RedisConfig{
+			Address:  getEnv("REDIS_ADDR", "localhost:6379"),
+			Password: getEnv("REDIS_PASSWORD", ""),
+			DB:       redisDB,
+		},
 		Auth: AuthConfig{
-			JWTSecret:       getEnv("AUTH_JWT_SECRET", "development-only-secret-change-before-deploy"),
-			JWTIssuer:       getEnv("AUTH_JWT_ISSUER", "jnt-ops"),
-			TokenTTL:        getDurationEnv("AUTH_TOKEN_TTL", 60*time.Minute),
-			DevUserPassword: getEnv("AUTH_DEV_USER_PASSWORD", "dev-password-change-me"),
+			JWTSecret:               getEnv("AUTH_JWT_SECRET", "development-only-secret-change-before-deploy"),
+			JWTIssuer:               getEnv("AUTH_JWT_ISSUER", "jnt-ops"),
+			TokenTTL:                getDurationEnv("AUTH_TOKEN_TTL", 60*time.Minute),
+			RefreshTokenTTL:         getDurationEnv("AUTH_REFRESH_TOKEN_TTL", 30*24*time.Hour),
+			DevUserPassword:         getEnv("AUTH_DEV_USER_PASSWORD", "dev-password-change-me"),
+			SingleSessionPerUser: singleSessionPerUser,
 		},
 	}
 
@@ -85,6 +101,15 @@ func (c *Config) Validate() error {
 	if c.Auth.TokenTTL <= 0 {
 		return fmt.Errorf("AUTH_TOKEN_TTL must be positive")
 	}
+	if c.Auth.RefreshTokenTTL <= 0 {
+		return fmt.Errorf("AUTH_REFRESH_TOKEN_TTL must be positive")
+	}
+	if c.Redis.DB < 0 {
+		return fmt.Errorf("REDIS_DB cannot be negative")
+	}
+	if strings.TrimSpace(c.Redis.Address) == "" {
+		return fmt.Errorf("REDIS_ADDR is required")
+	}
 	if c.App.Env == "development" && len(c.Auth.DevUserPassword) < 8 {
 		return fmt.Errorf("AUTH_DEV_USER_PASSWORD must be at least 8 characters")
 	}
@@ -96,6 +121,30 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+func getBoolEnv(key string, fallback bool) (bool, error) {
+	value, exists := os.LookupEnv(key)
+	if !exists || value == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false", key)
+	}
+	return parsed, nil
+}
+
+func getIntEnv(key string, fallback int) (int, error) {
+	value, exists := os.LookupEnv(key)
+	if !exists || value == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be an integer", key)
+	}
+	return parsed, nil
 }
 
 func getDurationEnv(key string, fallback time.Duration) time.Duration {

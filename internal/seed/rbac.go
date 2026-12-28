@@ -31,6 +31,7 @@ var rbacCatalog = []featureSeed{
 			{name: "update", description: "Update users"},
 			{name: "delete", description: "Delete users"},
 			{name: "hard_delete", description: "Permanently delete user accounts"},
+			{name: "manage_sessions", description: "View and revoke user login sessions"},
 		},
 	},
 	{
@@ -60,6 +61,13 @@ var rbacCatalog = []featureSeed{
 		description: "View dashboard summaries",
 		permissions: []permissionSeed{
 			{name: "read", description: "View the dashboard overview"},
+		},
+	},
+	{
+		name:        "settings",
+		description: "Manage system-wide application settings",
+		permissions: []permissionSeed{
+			{name: "manage", description: "View and update system settings"},
 		},
 	},
 	{

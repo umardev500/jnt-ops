@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -23,6 +24,12 @@ func (s *Service) Middleware() fiber.Handler {
 		claims, err := s.ParseAccessToken(strings.TrimSpace(header[len("Bearer "):]))
 		if err != nil {
 			return fiber.NewError(fiber.StatusUnauthorized, "invalid or expired bearer token")
+		}
+		if err := s.ValidateSession(c.Context(), claims); err != nil {
+			if errors.Is(err, ErrInvalidToken) {
+				return fiber.NewError(fiber.StatusUnauthorized, "login session is no longer active")
+			}
+			return fiber.NewError(fiber.StatusServiceUnavailable, "authentication session validation is unavailable")
 		}
 		c.Locals(claimsLocalKey, claims)
 		return c.Next()

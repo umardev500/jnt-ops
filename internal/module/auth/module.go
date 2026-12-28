@@ -17,8 +17,8 @@ func (m *Module) RegisterPublicRoutes(router fiber.Router) {
 	m.handler.RegisterRoutes(router)
 }
 
-func (m *Module) RegisterProtectedRoutes(router fiber.Router) {
-	m.handler.RegisterProtectedRoutes(router)
+func (m *Module) RegisterProtectedRoutes(router fiber.Router, guard module.Guard) {
+	m.handler.RegisterProtectedRoutes(router, guard)
 }
 
 func (m *Module) Middleware() fiber.Handler {
@@ -27,6 +27,10 @@ func (m *Module) Middleware() fiber.Handler {
 
 func (m *Module) Guard(featureName, permissionName string) fiber.Handler {
 	return m.handler.service.Guard(featureName, permissionName)
+}
+
+func (m *Module) Close() error {
+	return m.handler.service.Close()
 }
 
 var _ module.Guard = (*Module)(nil).Guard

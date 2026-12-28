@@ -1,0 +1,45 @@
+@baseUrl = http://localhost:3001
+
+
+### Sign in with an admin account
+# The seeded developer account has settings.manage.
+# @name settingsAdminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "developer",
+  "password": "dev-password-change-me"
+}
+
+@accessToken = {{settingsAdminLogin.response.body.access_token}}
+
+### Read the current admin login policy
+GET {{baseUrl}}/api/settings/session-policy
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Enable one active login per account
+PUT {{baseUrl}}/api/settings/session-policy
+Accept: application/json
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "single_session_per_user": true
+}
+
+### Confirm the policy is enabled
+GET {{baseUrl}}/api/settings/session-policy
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Disable one active login per account
+PUT {{baseUrl}}/api/settings/session-policy
+Accept: application/json
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "single_session_per_user": false
+}
