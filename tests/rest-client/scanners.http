@@ -151,7 +151,7 @@ Content-Type: multipart/form-data; boundary=ScannerPhotoBoundary
 Content-Disposition: form-data; name="photo"; filename="scanner-photo.png"
 Content-Type: image/png
 
-< ./scanner-photo.png
+< ./checkout-photo.png
 --ScannerPhotoBoundary--
 
 ### Return the scanner with a photo
@@ -164,7 +164,7 @@ Content-Type: multipart/form-data; boundary=ScannerPhotoBoundary
 Content-Disposition: form-data; name="photo"; filename="scanner-photo.png"
 Content-Type: image/png
 
-< ./scanner-photo.png
+< ./return-photo.png
 --ScannerPhotoBoundary--
 
 ### View transaction history and the saved checkout/return photo URLs
