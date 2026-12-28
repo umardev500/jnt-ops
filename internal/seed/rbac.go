@@ -35,6 +35,13 @@ var rbacCatalog = []featureSeed{
 		},
 	},
 	{
+		name:        "auth",
+		description: "Manage authentication and login sessions",
+		permissions: []permissionSeed{
+			{name: "manage", description: "View and update authentication settings"},
+		},
+	},
+	{
 		name:        "rbac",
 		description: "Manage roles and permissions",
 		permissions: []permissionSeed{

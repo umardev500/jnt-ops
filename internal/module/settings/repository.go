@@ -4,6 +4,7 @@ import "context"
 
 type Repository interface {
 	GetBool(context.Context, string) (SettingRecord, error)
+	List(context.Context) ([]SettingRecord, error)
 	SetBool(context.Context, string, bool, int) (SettingRecord, error)
 }
 

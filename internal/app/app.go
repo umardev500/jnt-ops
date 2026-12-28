@@ -62,6 +62,11 @@ func New(cfg *config.Config, db *ent.Client, authModule *auth.Module, auditServi
 			_ = db.Close()
 			return nil, fmt.Errorf("seed development user: %w", err)
 		}
+		if err := seed.SeedSystemSettings(ctx, db, cfg.Auth.SingleSessionPerUser); err != nil {
+			_ = authModule.Close()
+			_ = db.Close()
+			return nil, fmt.Errorf("seed system settings: %w", err)
+		}
 		if err := seed.SeedDevelopmentScanners(ctx, db); err != nil {
 			_ = authModule.Close()
 			_ = db.Close()

@@ -57,5 +57,6 @@ func (User) Edges() []ent.Edge {
 		edge.To("maintenance_steps", ScannerMaintenanceStep.Type),
 		edge.To("auth_sessions", AuthSession.Type),
 		edge.To("ended_auth_sessions", AuthSession.Type),
+		edge.To("updated_settings", SystemSetting.Type),
 	}
 }

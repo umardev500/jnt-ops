@@ -2,7 +2,7 @@
 
 
 ### Sign in with an admin account
-# The seeded developer account has settings.manage.
+# The seeded developer account has auth.manage.
 # @name settingsAdminLogin
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
@@ -13,6 +13,11 @@ Content-Type: application/json
 }
 
 @accessToken = {{settingsAdminLogin.response.body.access_token}}
+
+### List settings grouped by feature category
+GET {{baseUrl}}/api/settings
+Accept: application/json
+Authorization: Bearer {{accessToken}}
 
 ### Read the current admin login policy
 GET {{baseUrl}}/api/settings/session-policy
@@ -43,3 +48,28 @@ Authorization: Bearer {{accessToken}}
 {
   "single_session_per_user": false
 }
+
+### Require a photo when checking out a scanner
+PUT {{baseUrl}}/api/settings/scanners/checkout_photo_required
+Accept: application/json
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "value": true
+}
+
+### Require a photo when returning a scanner
+PUT {{baseUrl}}/api/settings/scanners/return_photo_required
+Accept: application/json
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "value": true
+}
+
+### Read the grouped settings and confirm the scanner photo requirements
+GET {{baseUrl}}/api/settings
+Accept: application/json
+Authorization: Bearer {{accessToken}}
