@@ -15,6 +15,7 @@ import (
 	"github.com/umardev500/jnt-ops/internal/module/overview"
 	"github.com/umardev500/jnt-ops/internal/module/rbac"
 	"github.com/umardev500/jnt-ops/internal/module/scanner"
+	"github.com/umardev500/jnt-ops/internal/module/settings"
 	"github.com/umardev500/jnt-ops/internal/module/user"
 	"github.com/umardev500/jnt-ops/internal/platform/database"
 	"github.com/umardev500/jnt-ops/internal/platform/upload"
@@ -34,8 +35,19 @@ func InitializeApp() (*app.App, error) {
 	repository := auth.NewRepository(client)
 	rbacRepository := rbac.NewRepository(client)
 	service := rbac.NewService(rbacRepository)
+	sessionStore, err := auth.NewSessionStore(configConfig)
+	if err != nil {
+		return nil, err
+	}
+	settingsRepository := settings.NewRepository(client)
+	cache, err := settings.NewRedisCache(configConfig)
+	if err != nil {
+		return nil, err
+	}
+	bool2 := settings.ProvideDefaultSessionPolicy(configConfig)
+	settingsService := settings.NewService(settingsRepository, cache, bool2)
 	authConfig := auth.ProvideConfig(configConfig)
-	authService := auth.NewService(repository, service, authConfig)
+	authService := auth.NewService(repository, service, sessionStore, settingsService, authConfig)
 	handler := auth.NewHandler(authService)
 	module := auth.NewModule(handler)
 	auditRepository := audit.NewRepository(client)
@@ -48,16 +60,18 @@ func InitializeApp() (*app.App, error) {
 	rbacHandler := rbac.NewHandler(service)
 	rbacModule := rbac.NewModule(rbacHandler)
 	scannerRepository := scanner.NewRepository(client)
-	scannerService := scanner.NewService(scannerRepository)
+	scannerService := scanner.NewService(scannerRepository, settingsService, uploadService)
 	scannerHandler := scanner.NewHandler(scannerService)
 	scannerModule := scanner.NewModule(scannerHandler)
+	settingsHandler := settings.NewHandler(settingsService)
+	settingsModule := settings.NewModule(settingsHandler, settingsService)
 	overviewRepository := overview.NewRepository(client)
 	overviewService := overview.NewService(overviewRepository)
 	overviewHandler := overview.NewHandler(overviewService)
 	overviewModule := overview.NewModule(overviewHandler)
 	auditHandler := audit.NewHandler(auditService)
 	auditModule := audit.NewModule(auditHandler)
-	v := provideModules(userModule, rbacModule, scannerModule, overviewModule, auditModule)
+	v := provideModules(userModule, rbacModule, scannerModule, settingsModule, overviewModule, auditModule)
 	appApp, err := app.New(configConfig, client, module, auditService, v...)
 	if err != nil {
 		return nil, err

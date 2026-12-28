@@ -31,6 +31,14 @@ var rbacCatalog = []featureSeed{
 			{name: "update", description: "Update users"},
 			{name: "delete", description: "Delete users"},
 			{name: "hard_delete", description: "Permanently delete user accounts"},
+			{name: "manage_sessions", description: "View and revoke user login sessions"},
+		},
+	},
+	{
+		name:        "auth",
+		description: "Manage authentication and login sessions",
+		permissions: []permissionSeed{
+			{name: "manage", description: "View and update authentication settings"},
 		},
 	},
 	{
@@ -38,6 +46,7 @@ var rbacCatalog = []featureSeed{
 		description: "Manage roles and permissions",
 		permissions: []permissionSeed{
 			{name: "manage", description: "Manage roles, permissions, and assignments"},
+			{name: "hard_delete", description: "Permanently delete roles"},
 		},
 	},
 	{
@@ -59,6 +68,13 @@ var rbacCatalog = []featureSeed{
 		description: "View dashboard summaries",
 		permissions: []permissionSeed{
 			{name: "read", description: "View the dashboard overview"},
+		},
+	},
+	{
+		name:        "settings",
+		description: "Manage system-wide application settings",
+		permissions: []permissionSeed{
+			{name: "manage", description: "View and update system settings"},
 		},
 	},
 	{

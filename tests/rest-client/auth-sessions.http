@@ -1,0 +1,168 @@
+@baseUrl = http://localhost:3001
+@pageSize = 10
+
+# ------------------------------------------------------------------------
+# TARGET USER LOGIN SESSION
+# ------------------------------------------------------------------------
+### Log in as the seeded scanner viewer
+# @name viewerLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "scanner.viewer",
+  "password": "dev-password-change-me"
+}
+
+@viewerAccessToken = {{viewerLogin.response.body.$.access_token}}
+@viewerSessionId = {{viewerLogin.response.body.$.session_id}}
+
+### Get the target user's ID from the authenticated profile
+# @name viewerProfile
+GET {{baseUrl}}/api/auth/me
+Accept: application/json
+Authorization: Bearer {{viewerAccessToken}}
+
+@targetUserId = {{viewerProfile.response.body.$.user.id}}
+
+### List your own session history
+# @name ownSessionsFirstPage
+GET {{baseUrl}}/api/auth/me/sessions?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{viewerAccessToken}}
+
+### Get the next page of your session history
+# @name ownSessionsSecondPage
+GET {{baseUrl}}/api/auth/me/sessions?limit={{pageSize}}&cursor={{ownSessionsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{viewerAccessToken}}
+
+### Return to the previous page of your session history
+GET {{baseUrl}}/api/auth/me/sessions?limit={{pageSize}}&cursor={{ownSessionsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{viewerAccessToken}}
+
+# ------------------------------------------------------------------------
+# ADMIN SESSION MANAGEMENT
+# ------------------------------------------------------------------------
+### Log in as the seeded administrator
+# @name superAdminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "developer",
+  "password": "dev-password-change-me"
+}
+
+@superAdminAccessToken = {{superAdminLogin.response.body.$.access_token}}
+
+### List login and logout history for all users
+# @name allSessionsFirstPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Get the next page of all users' session history
+# @name allSessionsSecondPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&cursor={{allSessionsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Return to the previous page of all users' session history
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&cursor={{allSessionsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+# ------------------------------------------------------------------------
+# ACTIVE SESSIONS
+# ------------------------------------------------------------------------
+### List active sessions
+# @name activeSessionsFirstPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=true
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Get the next page of active sessions
+# @name activeSessionsSecondPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=true&cursor={{activeSessionsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Return to the previous page of active sessions
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=true&cursor={{activeSessionsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+# ------------------------------------------------------------------------
+# INACTIVE SESSIONS
+# ------------------------------------------------------------------------
+### List inactive or expired sessions
+# @name inactiveSessionsFirstPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=false
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Get the next page of inactive or expired sessions
+# @name inactiveSessionsSecondPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=false&cursor={{inactiveSessionsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Return to the previous page of inactive or expired sessions
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&active=false&cursor={{inactiveSessionsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+# ------------------------------------------------------------------------
+# SEARCH USERS' SESSION HISTORY
+# ------------------------------------------------------------------------
+### Search session history by user name, username, email, phone, or job title
+# @name searchedSessionsFirstPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&q=scanner.viewer
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Get the next page of matching user sessions
+# @name searchedSessionsSecondPage
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&q=scanner.viewer&cursor={{searchedSessionsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Return to the previous page of matching user sessions
+GET {{baseUrl}}/api/auth/sessions?limit={{pageSize}}&q=scanner.viewer&cursor={{searchedSessionsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### List the target user's login and logout history
+# @name targetSessionsFirstPage
+GET {{baseUrl}}/api/auth/users/{{targetUserId}}/sessions?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Get the next session history page
+# @name targetSessionsSecondPage
+GET {{baseUrl}}/api/auth/users/{{targetUserId}}/sessions?limit={{pageSize}}&cursor={{targetSessionsFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Return to the previous session history page
+GET {{baseUrl}}/api/auth/users/{{targetUserId}}/sessions?limit={{pageSize}}&cursor={{targetSessionsSecondPage.response.body.$.meta.prev_cursor}}
+Accept: application/json
+Authorization: Bearer {{superAdminAccessToken}}
+
+### Force logout the scanner viewer's login session
+DELETE {{baseUrl}}/api/auth/users/{{targetUserId}}/sessions/{{viewerSessionId}}
+Authorization: Bearer {{superAdminAccessToken}}
+
+### The revoked session's access token now receives HTTP 401
+GET {{baseUrl}}/api/auth/me
+Accept: application/json
+Authorization: Bearer {{viewerAccessToken}}
+
+# ------------------------------------------------------------------------
+# CURRENT USER LOGOUT
+# ------------------------------------------------------------------------
+### Log out the administrator's current session
+POST {{baseUrl}}/api/auth/logout
+Authorization: Bearer {{superAdminAccessToken}}

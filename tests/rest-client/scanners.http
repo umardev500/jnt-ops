@@ -1,5 +1,5 @@
 @baseUrl = http://localhost:3001
-@pageSize = 1
+@pageSize = 20
 
 # ------------------------------------------------------------------------
 # AUTHENTICATION
@@ -37,8 +37,20 @@ GET {{baseUrl}}/api/scanners?limit={{pageSize}}&q=warehouse&status=available&cur
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
-### List all scanners
+### List scanners without filters
+# @name allScannersFirstPage
 GET {{baseUrl}}/api/scanners?limit={{pageSize}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next unfiltered scanner page
+# @name allScannersSecondPage
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&cursor={{allScannersFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous unfiltered scanner page
+GET {{baseUrl}}/api/scanners?limit={{pageSize}}&cursor={{allScannersSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -49,11 +61,11 @@ Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
-  "asset_tag": "SCN-TEST-001",
+  "asset_tag": "SCN-TEST-0012",
   "name": "Warehouse Scanner 1",
   "model": "Zebra TC22",
-  "serial_number": "SN-SCN-TEST-001",
-  "android_id": "a1b2c3d4e5f67890",
+  "serial_number": "SN-SCN-TEST-0012",
+  "android_id": "a1b2c3d4e5f67891",
   "manufacturer": "Zebra Technologies",
   "brand": "Zebra",
   "device": "TC22",
@@ -79,6 +91,24 @@ Authorization: Bearer {{accessToken}}
 # ------------------------------------------------------------------------
 # SCANNER USAGE
 # ------------------------------------------------------------------------
+### Allow checkout and return without a photo
+PUT {{baseUrl}}/api/settings/scanners/checkout_photo_required
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "value": false
+}
+
+### Keep return photo optional
+PUT {{baseUrl}}/api/settings/scanners/return_photo_required
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "value": false
+}
+
 ### Check out this scanner to the authenticated user
 # @name checkoutScanner
 POST {{baseUrl}}/api/scanners/{{scannerId}}/checkout
@@ -93,51 +123,52 @@ Authorization: Bearer {{accessToken}}
 POST {{baseUrl}}/api/scanners/{{scannerId}}/return
 Authorization: Bearer {{accessToken}}
 
-# ------------------------------------------------------------------------
-# MAINTENANCE WORKFLOW
-# ------------------------------------------------------------------------
-### Report an issue after the scanner has been returned
-# @name reportMaintenance
-POST {{baseUrl}}/api/scanners/{{scannerId}}/maintenance
+### Require photos for the next checkout and return
+PUT {{baseUrl}}/api/settings/scanners/checkout_photo_required
 Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
-	"issue": "Scanner screen intermittently freezes during operation"
+  "value": true
 }
 
-### Capture the maintenance request ID
-@maintenanceId = {{reportMaintenance.response.body.$.id}}
-
-### View the active maintenance queue
-GET {{baseUrl}}/api/maintenance?limit={{pageSize}}&status=reported
-Accept: application/json
-Authorization: Bearer {{accessToken}}
-
-### Start repair and record diagnosis
-PATCH {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}
+### Require a return photo
+PUT {{baseUrl}}/api/settings/scanners/return_photo_required
 Content-Type: application/json
 Authorization: Bearer {{accessToken}}
 
 {
-	"status": "in_progress",
-	"diagnosis": "Loose display connector",
-	"service_provider": "Internal IT"
+  "value": true
 }
 
-### Record repair and return the scanner to available status
-PATCH {{baseUrl}}/api/scanners/{{scannerId}}/maintenance/{{maintenanceId}}
-Content-Type: application/json
+### Check out the scanner with a photo
+# @name checkoutScannerWithPhoto
+POST {{baseUrl}}/api/scanners/{{scannerId}}/checkout
 Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=ScannerPhotoBoundary
 
-{
-	"status": "completed",
-	"repair_notes": "Reseated connector and verified operation",
-	"cost_cents": 0
-}
+--ScannerPhotoBoundary
+Content-Disposition: form-data; name="photo"; filename="scanner-photo.png"
+Content-Type: image/png
 
-### View this scanner's maintenance history
-GET {{baseUrl}}/api/scanners/{{scannerId}}/maintenance?limit={{pageSize}}
+< ./checkout-photo.png
+--ScannerPhotoBoundary--
+
+### Return the scanner with a photo
+# @name returnScannerWithPhoto
+POST {{baseUrl}}/api/scanners/{{scannerId}}/return
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=ScannerPhotoBoundary
+
+--ScannerPhotoBoundary
+Content-Disposition: form-data; name="photo"; filename="scanner-photo.png"
+Content-Type: image/png
+
+< ./return-photo.png
+--ScannerPhotoBoundary--
+
+### View transaction history and the saved checkout/return photo URLs
+GET {{baseUrl}}/api/scanners/history?limit={{pageSize}}&scanner_id={{scannerId}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 

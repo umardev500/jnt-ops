@@ -48,18 +48,27 @@ func New(cfg *config.Config, db *ent.Client, authModule *auth.Module, auditServi
 		ctx, cancel := context.WithTimeout(context.Background(), schemaCreationTimeout)
 		defer cancel()
 		if err := db.Schema.Create(ctx); err != nil {
+			_ = authModule.Close()
 			_ = db.Close()
 			return nil, fmt.Errorf("create database schema: %w", err)
 		}
 		if err := seed.SeedRBAC(ctx, db); err != nil {
+			_ = authModule.Close()
 			_ = db.Close()
 			return nil, fmt.Errorf("seed RBAC data: %w", err)
 		}
 		if err := seed.SeedDevelopmentUser(ctx, db, cfg.Auth.DevUserPassword); err != nil {
+			_ = authModule.Close()
 			_ = db.Close()
 			return nil, fmt.Errorf("seed development user: %w", err)
 		}
+		if err := seed.SeedSystemSettings(ctx, db, cfg.Auth.SingleSessionPerUser); err != nil {
+			_ = authModule.Close()
+			_ = db.Close()
+			return nil, fmt.Errorf("seed system settings: %w", err)
+		}
 		if err := seed.SeedDevelopmentScanners(ctx, db); err != nil {
+			_ = authModule.Close()
 			_ = db.Close()
 			return nil, fmt.Errorf("seed development scanners: %w", err)
 		}
@@ -75,5 +84,15 @@ func (a *App) Start() error {
 }
 
 func (a *App) Close() error {
+	if err := a.auth.Close(); err != nil {
+		return err
+	}
+	for _, current := range a.modules {
+		if closer, ok := current.(interface{ Close() error }); ok {
+			if err := closer.Close(); err != nil {
+				return err
+			}
+		}
+	}
 	return a.DB.Close()
 }

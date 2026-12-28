@@ -1,5 +1,5 @@
 @baseUrl = http://localhost:3001
-@pageSize = 20
+@pageSize = 1
 
 # ------------------------------------------------------------------------
 # AUTHENTICATION
@@ -38,6 +38,18 @@ Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Search and filter audit events
+# @name filteredAuditFirstPage
 GET {{baseUrl}}/api/audit-logs?limit={{pageSize}}&q=scanners&resource=scanners&action=checkout&status_code=201
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next filtered audit page
+# @name filteredAuditSecondPage
+GET {{baseUrl}}/api/audit-logs?limit={{pageSize}}&q=scanners&resource=scanners&action=checkout&status_code=201&cursor={{filteredAuditFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous filtered audit page
+GET {{baseUrl}}/api/audit-logs?limit={{pageSize}}&q=scanners&resource=scanners&action=checkout&status_code=201&cursor={{filteredAuditSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}

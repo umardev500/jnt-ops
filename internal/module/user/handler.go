@@ -9,6 +9,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/module"
 	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 	"github.com/umardev500/jnt-ops/internal/platform/upload"
@@ -18,11 +19,13 @@ type Handler struct {
 	service *Service
 }
 
+const maxUserImportBytes = 5 << 20
+
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string) fiber.Handler) {
+func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	router.Get("/hello", h.Hello)
 	router.Get("/users/me", h.GetOwnProfile)
 	router.Put("/users/me/profile", h.UpdateOwnProfile)
@@ -30,6 +33,7 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string)
 	router.Put("/users/me/avatar", h.UploadOwnAvatar)
 	router.Get("/users", guard("users", "read"), h.List)
 	router.Get("/users/:id", guard("users", "read"), h.Get)
+	router.Post("/users/import", guard("users", "create"), h.ImportCSV)
 	router.Post("/users", guard("users", "create"), h.Create)
 	router.Put("/users/:id", guard("users", "update"), h.Update)
 	router.Patch("/users/:id", guard("users", "update"), h.Patch)
@@ -167,6 +171,31 @@ func (h *Handler) Create(c fiber.Ctx) error {
 	return c.Status(fiber.StatusCreated).JSON(user)
 }
 
+func (h *Handler) ImportCSV(c fiber.Ctx) error {
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "multipart file field 'file' is required")
+	}
+	if fileHeader.Size > maxUserImportBytes {
+		return fiber.NewError(fiber.StatusBadRequest, "CSV file must be 5 MB or smaller")
+	}
+	file, err := fileHeader.Open()
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "unable to read CSV file")
+	}
+	defer file.Close()
+
+	rows, err := parseUserCSV(file)
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	}
+	result, err := h.service.Import(c.Context(), rows)
+	if err != nil {
+		return userError(err, "failed to import users from CSV")
+	}
+	return c.Status(fiber.StatusCreated).JSON(result)
+}
+
 func (h *Handler) Update(c fiber.Ctx) error {
 	id, err := parseID(c.Params("id"))
 	if err != nil {
@@ -256,6 +285,8 @@ func userError(err error, message string) error {
 	case errors.Is(err, ErrInvalidCurrentPassword):
 		return fiber.NewError(fiber.StatusUnauthorized, err.Error())
 	case errors.Is(err, ErrInvalidInput):
+		return fiber.NewError(fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrInvalidCSV):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	case errors.Is(err, upload.ErrInvalidImage):
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())

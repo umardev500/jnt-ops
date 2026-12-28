@@ -53,5 +53,10 @@ func (User) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("roles", Role.Type),
 		edge.To("scanner_transactions", ScannerTransaction.Type),
+		edge.To("reported_maintenance", ScannerMaintenance.Type),
+		edge.To("maintenance_steps", ScannerMaintenanceStep.Type),
+		edge.To("auth_sessions", AuthSession.Type),
+		edge.To("ended_auth_sessions", AuthSession.Type),
+		edge.To("updated_settings", SystemSetting.Type),
 	}
 }

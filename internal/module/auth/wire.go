@@ -9,4 +9,4 @@ func ProvideConfig(cfg *config.Config) config.AuthConfig {
 	return cfg.Auth
 }
 
-var ProviderSet = wire.NewSet(ProvideConfig, NewRepository, NewService, NewHandler, NewModule)
+var ProviderSet = wire.NewSet(ProvideConfig, NewRepository, NewSessionStore, NewService, NewHandler, NewModule)

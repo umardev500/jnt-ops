@@ -4,20 +4,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
-	"github.com/umardev500/jnt-ops/internal/ent"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
+	"github.com/umardev500/jnt-ops/internal/platform/upload"
 )
 
 var ErrInvalidInput = errors.New("invalid scanner input")
+var ErrPhotoRequired = errors.New("a scanner photo is required")
 
-type Service struct {
-	repository Repository
+type PhotoPolicy interface {
+	CheckoutPhotoRequired(context.Context) (bool, error)
+	ReturnPhotoRequired(context.Context) (bool, error)
 }
 
-func NewService(repository Repository) *Service {
-	return &Service{repository: repository}
+type PhotoStorage interface {
+	Upload(context.Context, string, int, io.Reader, upload.Policy) (upload.File, error)
+	Delete(string) error
+}
+
+type Service struct {
+	repository  Repository
+	photoPolicy PhotoPolicy
+	photos      PhotoStorage
+}
+
+func NewService(repository Repository, photoPolicy PhotoPolicy, photos PhotoStorage) *Service {
+	return &Service{repository: repository, photoPolicy: photoPolicy, photos: photos}
 }
 
 func (s *Service) List(ctx context.Context, page pagination.Params, filters ListFilters) (pagination.CursorPage[Scanner], error) {
@@ -31,34 +45,26 @@ func (s *Service) List(ctx context.Context, page pagination.Params, filters List
 	default:
 		return pagination.CursorPage[Scanner]{}, fmt.Errorf("%w: invalid scanner status filter", ErrInvalidInput)
 	}
-	entities, err := s.repository.List(ctx, page, filters)
+	items, err := s.repository.List(ctx, page, filters)
 	if err != nil {
 		return pagination.CursorPage[Scanner]{}, fmt.Errorf("list scanners: %w", err)
 	}
-	result := make([]Scanner, 0, len(entities))
-	for _, entity := range entities {
-		result = append(result, toScanner(entity))
-	}
-	return pagination.BuildCursor(result, page, func(scanner Scanner) int { return scanner.ID }), nil
+	return pagination.BuildCursor(items, page, func(scanner Scanner) int { return scanner.ID }), nil
 }
 
 func (s *Service) ListMaintenance(ctx context.Context, page pagination.Params, scannerID int, filters MaintenanceFilters) (pagination.CursorPage[MaintenanceRecord], error) {
 	if scannerID < 0 {
 		return pagination.CursorPage[MaintenanceRecord]{}, fmt.Errorf("%w: scanner id cannot be negative", ErrInvalidInput)
 	}
-	filters.Status = strings.TrimSpace(filters.Status)
+	filters.Status = MaintenanceStatus(strings.TrimSpace(string(filters.Status)))
 	switch filters.Status {
-	case "", "reported", "in_progress", "completed":
+	case "", MaintenanceReported, MaintenanceInProgress, MaintenanceCompleted:
 	default:
 		return pagination.CursorPage[MaintenanceRecord]{}, fmt.Errorf("%w: invalid maintenance status filter", ErrInvalidInput)
 	}
-	entities, err := s.repository.ListMaintenance(ctx, page, scannerID, filters)
+	items, err := s.repository.ListMaintenance(ctx, page, scannerID, filters)
 	if err != nil {
 		return pagination.CursorPage[MaintenanceRecord]{}, fmt.Errorf("list scanner maintenance: %w", err)
-	}
-	items := make([]MaintenanceRecord, 0, len(entities))
-	for _, entity := range entities {
-		items = append(items, toMaintenanceRecord(entity))
 	}
 	return pagination.BuildCursor(items, page, func(item MaintenanceRecord) int { return item.ID }), nil
 }
@@ -68,23 +74,23 @@ func (s *Service) ReportMaintenance(ctx context.Context, scannerID, reporterID i
 	if scannerID <= 0 || reporterID <= 0 || input.Issue == "" || len(input.Issue) > 2000 {
 		return MaintenanceRecord{}, fmt.Errorf("%w: scanner, reporter, and an issue of at most 2000 characters are required", ErrInvalidInput)
 	}
-	entity, err := s.repository.ReportMaintenance(ctx, scannerID, reporterID, input.Issue)
+	item, err := s.repository.ReportMaintenance(ctx, scannerID, reporterID, input.Issue)
 	if err != nil {
 		return MaintenanceRecord{}, fmt.Errorf("report scanner %d maintenance: %w", scannerID, err)
 	}
-	return toMaintenanceRecord(entity), nil
+	return item, nil
 }
 
-func (s *Service) UpdateMaintenance(ctx context.Context, scannerID, recordID int, input MaintenanceUpdateInput) (MaintenanceRecord, error) {
-	if scannerID <= 0 || recordID <= 0 {
+func (s *Service) UpdateMaintenance(ctx context.Context, scannerID, recordID, actorID int, input MaintenanceUpdateInput) (MaintenanceRecord, error) {
+	if scannerID <= 0 || recordID <= 0 || actorID <= 0 {
 		return MaintenanceRecord{}, fmt.Errorf("%w: scanner and maintenance record ids must be positive", ErrInvalidInput)
 	}
 	if input.Status == nil && input.Diagnosis == nil && input.RepairNotes == nil && input.ServiceProvider == nil && input.CostCents == nil {
 		return MaintenanceRecord{}, fmt.Errorf("%w: provide at least one maintenance field to update", ErrInvalidInput)
 	}
 	if input.Status != nil {
-		status := strings.TrimSpace(*input.Status)
-		if status != "in_progress" && status != "completed" {
+		status := MaintenanceStatus(strings.TrimSpace(string(*input.Status)))
+		if status != MaintenanceInProgress && status != MaintenanceCompleted {
 			return MaintenanceRecord{}, fmt.Errorf("%w: status must be in_progress or completed", ErrInvalidInput)
 		}
 		input.Status = &status
@@ -113,22 +119,33 @@ func (s *Service) UpdateMaintenance(ctx context.Context, scannerID, recordID int
 	if input.CostCents != nil && *input.CostCents < 0 {
 		return MaintenanceRecord{}, fmt.Errorf("%w: cost_cents cannot be negative", ErrInvalidInput)
 	}
-	entity, err := s.repository.UpdateMaintenance(ctx, scannerID, recordID, input)
+	item, err := s.repository.UpdateMaintenance(ctx, scannerID, recordID, actorID, input)
 	if err != nil {
 		return MaintenanceRecord{}, fmt.Errorf("update scanner maintenance record %d: %w", recordID, err)
 	}
-	return toMaintenanceRecord(entity), nil
+	return item, nil
+}
+
+func (s *Service) ListMaintenanceSteps(ctx context.Context, scannerID, maintenanceID int, page pagination.Params) (pagination.CursorPage[MaintenanceStep], error) {
+	if scannerID <= 0 || maintenanceID <= 0 {
+		return pagination.CursorPage[MaintenanceStep]{}, fmt.Errorf("%w: ids must be positive", ErrInvalidInput)
+	}
+	steps, err := s.repository.ListMaintenanceSteps(ctx, scannerID, maintenanceID, page)
+	if err != nil {
+		return pagination.CursorPage[MaintenanceStep]{}, fmt.Errorf("list maintenance steps: %w", err)
+	}
+	return pagination.BuildCursor(steps, page, func(step MaintenanceStep) int { return step.ID }), nil
 }
 
 func (s *Service) Get(ctx context.Context, id int) (Scanner, error) {
 	if id <= 0 {
 		return Scanner{}, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
 	}
-	entity, err := s.repository.Get(ctx, id)
+	item, err := s.repository.Get(ctx, id)
 	if err != nil {
 		return Scanner{}, fmt.Errorf("get scanner %d: %w", id, err)
 	}
-	return toScanner(entity), nil
+	return item, nil
 }
 
 func (s *Service) GetByAndroidID(ctx context.Context, androidID string) (Scanner, error) {
@@ -136,22 +153,22 @@ func (s *Service) GetByAndroidID(ctx context.Context, androidID string) (Scanner
 	if androidID == "" || len(androidID) > 128 {
 		return Scanner{}, fmt.Errorf("%w: android_id is required and must be 128 characters or fewer", ErrInvalidInput)
 	}
-	entity, err := s.repository.GetByAndroidID(ctx, androidID)
+	item, err := s.repository.GetByAndroidID(ctx, androidID)
 	if err != nil {
 		return Scanner{}, fmt.Errorf("get scanner by Android ID: %w", err)
 	}
-	return toScanner(entity), nil
+	return item, nil
 }
 
 func (s *Service) Create(ctx context.Context, input ScannerInput) (Scanner, error) {
 	if err := validateInput(&input); err != nil {
 		return Scanner{}, err
 	}
-	entity, err := s.repository.Create(ctx, input)
+	item, err := s.repository.Create(ctx, input)
 	if err != nil {
 		return Scanner{}, fmt.Errorf("create scanner: %w", err)
 	}
-	return toScanner(entity), nil
+	return item, nil
 }
 
 func (s *Service) Update(ctx context.Context, id int, input ScannerInput) (Scanner, error) {
@@ -161,11 +178,11 @@ func (s *Service) Update(ctx context.Context, id int, input ScannerInput) (Scann
 	if err := validateInput(&input); err != nil {
 		return Scanner{}, err
 	}
-	entity, err := s.repository.Update(ctx, id, input)
+	item, err := s.repository.Update(ctx, id, input)
 	if err != nil {
 		return Scanner{}, fmt.Errorf("update scanner %d: %w", id, err)
 	}
-	return toScanner(entity), nil
+	return item, nil
 }
 
 func (s *Service) Patch(ctx context.Context, id int, input ScannerPatchInput) (Scanner, error) {
@@ -197,11 +214,11 @@ func (s *Service) Patch(ctx context.Context, id int, input ScannerPatchInput) (S
 			return Scanner{}, fmt.Errorf("%w: device information field is too long", ErrInvalidInput)
 		}
 	}
-	entity, err := s.repository.Patch(ctx, id, input)
+	item, err := s.repository.Patch(ctx, id, input)
 	if err != nil {
 		return Scanner{}, fmt.Errorf("patch scanner %d: %w", id, err)
 	}
-	return toScanner(entity), nil
+	return item, nil
 }
 
 func (s *Service) SetStatus(ctx context.Context, id int, status string) (Scanner, error) {
@@ -214,11 +231,11 @@ func (s *Service) SetStatus(ctx context.Context, id int, status string) (Scanner
 	default:
 		return Scanner{}, fmt.Errorf("%w: status must be available or broken; report a maintenance request to set maintenance", ErrInvalidInput)
 	}
-	entity, err := s.repository.SetStatus(ctx, id, status)
+	item, err := s.repository.SetStatus(ctx, id, status)
 	if err != nil {
 		return Scanner{}, fmt.Errorf("set scanner %d status: %w", id, err)
 	}
-	return toScanner(entity), nil
+	return item, nil
 }
 
 func (s *Service) SoftDelete(ctx context.Context, id, actorID int) error {
@@ -245,11 +262,11 @@ func (s *Service) Restore(ctx context.Context, id int) (Scanner, error) {
 	if id <= 0 {
 		return Scanner{}, fmt.Errorf("%w: scanner id must be positive", ErrInvalidInput)
 	}
-	entity, err := s.repository.Restore(ctx, id)
+	item, err := s.repository.Restore(ctx, id)
 	if err != nil {
 		return Scanner{}, fmt.Errorf("restore scanner %d: %w", id, err)
 	}
-	return toScanner(entity), nil
+	return item, nil
 }
 
 func (s *Service) History(ctx context.Context, id int, page pagination.Params, filters HistoryFilters) (pagination.CursorPage[UsageTransaction], error) {
@@ -259,37 +276,74 @@ func (s *Service) History(ctx context.Context, id int, page pagination.Params, f
 	if filters.UserID < 0 {
 		return pagination.CursorPage[UsageTransaction]{}, fmt.Errorf("%w: user id cannot be negative", ErrInvalidInput)
 	}
-	entities, err := s.repository.History(ctx, id, page, filters)
+	items, err := s.repository.History(ctx, id, page, filters)
 	if err != nil {
 		return pagination.CursorPage[UsageTransaction]{}, fmt.Errorf("get scanner %d history: %w", id, err)
 	}
-	result := make([]UsageTransaction, 0, len(entities))
-	for _, entity := range entities {
-		result = append(result, toUsageTransaction(entity))
-	}
-	return pagination.BuildCursor(result, page, func(transaction UsageTransaction) int { return transaction.ID }), nil
+	return pagination.BuildCursor(items, page, func(transaction UsageTransaction) int { return transaction.ID }), nil
 }
 
-func (s *Service) Checkout(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
+func (s *Service) Checkout(ctx context.Context, scannerID, userID int, photo io.Reader) (UsageTransaction, error) {
 	if scannerID <= 0 || userID <= 0 {
 		return UsageTransaction{}, fmt.Errorf("%w: scanner and user ids must be positive", ErrInvalidInput)
 	}
-	entity, err := s.repository.Checkout(ctx, scannerID, userID)
+	required, err := s.photoPolicy.CheckoutPhotoRequired(ctx)
 	if err != nil {
+		return UsageTransaction{}, fmt.Errorf("load scanner checkout photo setting: %w", err)
+	}
+	if required && photo == nil {
+		return UsageTransaction{}, fmt.Errorf("%w for checkout", ErrPhotoRequired)
+	}
+	var photoURL *string
+	if photo != nil {
+		file, err := s.photos.Upload(ctx, "scanner-checkout", scannerID, photo, scannerPhotoPolicy)
+		if err != nil {
+			return UsageTransaction{}, fmt.Errorf("upload scanner checkout photo: %w", err)
+		}
+		photoURL = &file.URL
+	}
+	item, err := s.repository.Checkout(ctx, scannerID, userID, photoURL)
+	if err != nil {
+		if photoURL != nil {
+			_ = s.photos.Delete(*photoURL)
+		}
 		return UsageTransaction{}, fmt.Errorf("checkout scanner %d: %w", scannerID, err)
 	}
-	return toUsageTransaction(entity), nil
+	return item, nil
 }
 
-func (s *Service) Return(ctx context.Context, scannerID, userID int) (UsageTransaction, error) {
+func (s *Service) Return(ctx context.Context, scannerID, userID int, photo io.Reader) (UsageTransaction, error) {
 	if scannerID <= 0 || userID <= 0 {
 		return UsageTransaction{}, fmt.Errorf("%w: scanner and user ids must be positive", ErrInvalidInput)
 	}
-	entity, err := s.repository.Return(ctx, scannerID, userID)
+	required, err := s.photoPolicy.ReturnPhotoRequired(ctx)
 	if err != nil {
+		return UsageTransaction{}, fmt.Errorf("load scanner return photo setting: %w", err)
+	}
+	if required && photo == nil {
+		return UsageTransaction{}, fmt.Errorf("%w for return", ErrPhotoRequired)
+	}
+	var photoURL *string
+	if photo != nil {
+		file, err := s.photos.Upload(ctx, "scanner-return", scannerID, photo, scannerPhotoPolicy)
+		if err != nil {
+			return UsageTransaction{}, fmt.Errorf("upload scanner return photo: %w", err)
+		}
+		photoURL = &file.URL
+	}
+	item, err := s.repository.Return(ctx, scannerID, userID, photoURL)
+	if err != nil {
+		if photoURL != nil {
+			_ = s.photos.Delete(*photoURL)
+		}
 		return UsageTransaction{}, fmt.Errorf("return scanner %d: %w", scannerID, err)
 	}
-	return toUsageTransaction(entity), nil
+	return item, nil
+}
+
+var scannerPhotoPolicy = upload.Policy{
+	MaxSize:           5 << 20,
+	AllowedMediaTypes: []string{"image/jpeg", "image/png", "image/webp"},
 }
 
 func validateInput(input *ScannerInput) error {
@@ -313,85 +367,4 @@ func validateInput(input *ScannerInput) error {
 		return fmt.Errorf("%w: device information field is too long", ErrInvalidInput)
 	}
 	return nil
-}
-
-func toScanner(entity *ent.Scanner) Scanner {
-	result := Scanner{
-		ID:          entity.ID,
-		AssetTag:    entity.AssetTag,
-		Name:        entity.Name,
-		Model:       entity.Model,
-		Status:      string(entity.Status),
-		CurrentUser: nil,
-		LastUsedBy:  nil,
-	}
-	if entity.SerialNumber != nil {
-		result.SerialNumber = *entity.SerialNumber
-	}
-	result.AndroidID = entity.AndroidID
-	result.Manufacturer = entity.Manufacturer
-	result.Brand = entity.Brand
-	result.Device = entity.Device
-	result.Product = entity.Product
-	result.AndroidVersion = entity.AndroidVersion
-	result.SDKInt = entity.SdkInt
-	result.DeletedAt = entity.DeletedAt
-	result.DeletedByID = entity.DeletedByID
-	for _, transaction := range entity.Edges.Transactions {
-		user, err := transaction.Edges.UserOrErr()
-		if err != nil {
-			continue
-		}
-		summary := toUserSummary(user)
-		if transaction.ReturnedAt == nil {
-			result.CurrentUser = &summary
-			checkedOutAt := transaction.CheckedOutAt
-			result.CurrentCheckoutAt = &checkedOutAt
-		} else if result.LastUsedBy == nil {
-			result.LastUsedBy = &summary
-		}
-	}
-	return result
-}
-
-func toUsageTransaction(entity *ent.ScannerTransaction) UsageTransaction {
-	result := UsageTransaction{
-		ID:           entity.ID,
-		CheckedOutAt: entity.CheckedOutAt,
-		ReturnedAt:   entity.ReturnedAt,
-	}
-	if user, err := entity.Edges.UserOrErr(); err == nil {
-		result.User = toUserSummary(user)
-	}
-	if device, err := entity.Edges.ScannerOrErr(); err == nil {
-		result.ScannerID = device.ID
-		result.AssetTag = device.AssetTag
-	}
-	return result
-}
-
-func toMaintenanceRecord(entity *ent.ScannerMaintenance) MaintenanceRecord {
-	result := MaintenanceRecord{
-		ID:              entity.ID,
-		ReportedByID:    entity.ReportedByID,
-		Issue:           entity.Issue,
-		Status:          string(entity.Status),
-		Diagnosis:       entity.Diagnosis,
-		RepairNotes:     entity.RepairNotes,
-		ServiceProvider: entity.ServiceProvider,
-		CostCents:       entity.CostCents,
-		ReportedAt:      entity.ReportedAt,
-		StartedAt:       entity.StartedAt,
-		CompletedAt:     entity.CompletedAt,
-	}
-	if scanner, err := entity.Edges.ScannerOrErr(); err == nil {
-		result.ScannerID = scanner.ID
-		result.AssetTag = scanner.AssetTag
-		result.ScannerName = scanner.Name
-	}
-	return result
-}
-
-func toUserSummary(user *ent.User) UserSummary {
-	return UserSummary{ID: user.ID, Name: user.Name, Username: user.Username}
 }

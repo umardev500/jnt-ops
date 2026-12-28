@@ -32,6 +32,8 @@ func (ScannerMaintenance) Fields() []ent.Field {
 func (ScannerMaintenance) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("scanner", Scanner.Type).Ref("maintenance_records").Unique().Required(),
+		edge.From("reporter", User.Type).Ref("reported_maintenance").Field("reported_by_id").Unique().Required(),
+		edge.To("steps", ScannerMaintenanceStep.Type),
 	}
 }
 

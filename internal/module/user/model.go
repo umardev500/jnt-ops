@@ -19,6 +19,55 @@ type CreatedUser struct {
 	TemporaryPassword string `json:"temporary_password"`
 }
 
+type UserCSVRow struct {
+	RowNumber int
+	Name      string
+	Username  string
+	Email     string
+	Phone     string
+	RoleNames string
+	Age       string
+	Bio       string
+	JobTitle  string
+}
+
+type UserImportRecord struct {
+	RowNumber    int
+	Name         string
+	Username     string
+	Email        string
+	Phone        string
+	RoleNames    []string
+	Age          *int
+	Bio          string
+	JobTitle     string
+	PasswordHash string
+}
+
+type SkippedUserImport struct {
+	RowNumber int      `json:"row_number"`
+	Username  string   `json:"username"`
+	Email     string   `json:"email"`
+	Reasons   []string `json:"reasons"`
+}
+
+type UserImportBatch struct {
+	Users   []User
+	Skipped []SkippedUserImport
+}
+
+type UserImportSummary struct {
+	TotalRows    int `json:"total_rows"`
+	CreatedCount int `json:"created_count"`
+	SkippedCount int `json:"skipped_count"`
+}
+
+type UserImportResult struct {
+	Items   []CreatedUser       `json:"items"`
+	Skipped []SkippedUserImport `json:"skipped"`
+	Summary UserImportSummary   `json:"summary"`
+}
+
 type ChangePasswordInput struct {
 	CurrentPassword string `json:"current_password" validate:"required,min=8,max=72"`
 	NewPassword     string `json:"new_password" validate:"required,min=8,max=72"`

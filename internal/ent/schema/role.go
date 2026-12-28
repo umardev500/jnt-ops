@@ -15,6 +15,8 @@ func (Role) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("name").NotEmpty().Unique(),
 		field.String("description").Optional(),
+		field.Time("deleted_at").Optional().Nillable(),
+		field.Int("deleted_by_id").Optional().Nillable().Positive(),
 	}
 }
 

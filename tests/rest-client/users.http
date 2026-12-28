@@ -1,7 +1,7 @@
 @baseUrl = http://localhost:3001
 @seedUserId = 1
 @seedRoleId = 1
-@pageSize = 20
+@pageSize = 1
 
 # ------------------------------------------------------------------------
 # AUTHENTICATION
@@ -82,7 +82,19 @@ Accept: application/json
 Authorization: Bearer {{accessToken}}
 
 ### Search users by name, username, email, or profile fields
-GET {{baseUrl}}/api/users?limit={{pageSize}}&q=developer
+# @name filteredUsersFirstPage
+GET {{baseUrl}}/api/users?limit={{pageSize}}&q=scanner
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Get the next filtered users page
+# @name filteredUsersSecondPage
+GET {{baseUrl}}/api/users?limit={{pageSize}}&q=scanner&cursor={{filteredUsersFirstPage.response.body.$.meta.next_cursor}}
+Accept: application/json
+Authorization: Bearer {{accessToken}}
+
+### Return to the previous filtered users page
+GET {{baseUrl}}/api/users?limit={{pageSize}}&q=scanner&cursor={{filteredUsersSecondPage.response.body.$.meta.prev_cursor}}
 Accept: application/json
 Authorization: Bearer {{accessToken}}
 
@@ -110,6 +122,19 @@ Authorization: Bearer {{accessToken}}
 # ------------------------------------------------------------------------
 # USER ACCOUNT LIFECYCLE
 # ------------------------------------------------------------------------
+### Import users from the sample CSV file
+# @name importUsersCSV
+POST {{baseUrl}}/api/users/import
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=UserImportBoundary
+
+--UserImportBoundary
+Content-Disposition: form-data; name="file"; filename="users-import.csv"
+Content-Type: text/csv
+
+< ./users-import.csv
+--UserImportBoundary--
+
 ### Create a user
 # @name createUser
 POST {{baseUrl}}/api/users

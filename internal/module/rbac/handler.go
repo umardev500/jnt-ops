@@ -8,6 +8,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/umardev500/jnt-ops/internal/ent"
+	"github.com/umardev500/jnt-ops/internal/module"
+	"github.com/umardev500/jnt-ops/internal/module/auth"
 	"github.com/umardev500/jnt-ops/internal/platform/pagination"
 )
 
@@ -19,9 +21,10 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string) fiber.Handler) {
+func (h *Handler) RegisterRoutes(router fiber.Router, guard module.Guard) {
 	rbac := router.Group("/rbac")
 	manage := guard("rbac", "manage")
+	rbac.Get("/permissions", manage, h.ListPermissions)
 	rbac.Get("/features", manage, h.ListFeatures)
 	rbac.Patch("/features/:id", manage, h.SetFeatureEnabled)
 	rbac.Get("/roles", manage, h.ListRoles)
@@ -29,8 +32,18 @@ func (h *Handler) RegisterRoutes(router fiber.Router, guard func(string, string)
 	rbac.Post("/roles", manage, h.CreateRole)
 	rbac.Put("/roles/:id", manage, h.UpdateRole)
 	rbac.Put("/roles/:id/permissions", manage, h.SetRolePermissions)
+	rbac.Patch("/roles/:id/restore", manage, h.RestoreRole)
+	rbac.Delete("/roles/:id/hard", guard("rbac", "hard_delete"), h.HardDeleteRole)
 	rbac.Delete("/roles/:id", manage, h.DeleteRole)
 	rbac.Put("/users/:id/roles", manage, h.SetUserRoles)
+}
+
+func (h *Handler) ListPermissions(c fiber.Ctx) error {
+	permissions, err := h.service.ListPermissionKeys(c.Context())
+	if err != nil {
+		return fiber.NewError(fiber.StatusInternalServerError, "failed to list RBAC permissions")
+	}
+	return c.JSON(permissions)
 }
 
 func (h *Handler) ListFeatures(c fiber.Ctx) error {
@@ -96,7 +109,14 @@ func (h *Handler) ListRoles(c fiber.Ctx) error {
 			return fiber.NewError(fiber.StatusBadRequest, "include_permissions must be true or false")
 		}
 	}
-	roles, err := h.service.ListRoles(c.Context(), page, includePermissions)
+	deleted := false
+	if value := c.Query("deleted"); value != "" {
+		deleted, err = strconv.ParseBool(value)
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "deleted must be true or false")
+		}
+	}
+	roles, err := h.service.ListRoles(c.Context(), page, includePermissions, deleted)
 	if err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, "failed to list RBAC roles")
 	}
@@ -117,12 +137,12 @@ func (h *Handler) GetRole(c fiber.Ctx) error {
 }
 
 func (h *Handler) CreateRole(c fiber.Ctx) error {
-	var request roleRequest
+	var request RoleInput
 	if err := decodeBody(c, &request); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
 	}
 
-	role, err := h.service.CreateRole(c.Context(), request.Name, request.Description)
+	role, err := h.service.CreateRole(c.Context(), request)
 	if err != nil {
 		return rbacError(err, "failed to create RBAC role")
 	}
@@ -135,12 +155,12 @@ func (h *Handler) UpdateRole(c fiber.Ctx) error {
 		return err
 	}
 
-	var request roleRequest
+	var request RoleInput
 	if err := decodeBody(c, &request); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid JSON body")
 	}
 
-	role, err := h.service.UpdateRole(c.Context(), id, request.Name, request.Description)
+	role, err := h.service.UpdateRole(c.Context(), id, request)
 	if err != nil {
 		return rbacError(err, "failed to update RBAC role")
 	}
@@ -175,10 +195,37 @@ func (h *Handler) DeleteRole(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := h.service.DeleteRole(c.Context(), id); err != nil {
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		return fiber.NewError(fiber.StatusUnauthorized, "missing or invalid bearer token")
+	}
+	if err := h.service.DeleteRole(c.Context(), id, claims.UserID); err != nil {
 		return rbacError(err, "failed to delete RBAC role")
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) HardDeleteRole(c fiber.Ctx) error {
+	id, err := parseID(c.Params("id"), "role")
+	if err != nil {
+		return err
+	}
+	if err := h.service.HardDeleteRole(c.Context(), id); err != nil {
+		return rbacError(err, "failed to hard delete RBAC role")
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) RestoreRole(c fiber.Ctx) error {
+	id, err := parseID(c.Params("id"), "role")
+	if err != nil {
+		return err
+	}
+	role, err := h.service.RestoreRole(c.Context(), id)
+	if err != nil {
+		return rbacError(err, "failed to restore RBAC role")
+	}
+	return c.JSON(role)
 }
 
 func (h *Handler) SetUserRoles(c fiber.Ctx) error {
@@ -232,9 +279,4 @@ func rbacError(err error, message string) error {
 	default:
 		return fiber.NewError(fiber.StatusInternalServerError, message)
 	}
-}
-
-type roleRequest struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
 }
